@@ -71,7 +71,7 @@ export function AppSidebar(
         <SidebarMenu className="px-2 py-2">
           <SidebarMenuItem>
             <SidebarMenuButton
-              asChild
+              
               tooltip="New chat"
               className="bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
             >
@@ -92,7 +92,7 @@ export function AppSidebar(
 
         {/* Workspace */}
         <NavMain
-          label="Workspace"
+          // label={"Workspace"}
           items={workspaceNavigation}
         />
 
@@ -101,7 +101,7 @@ export function AppSidebar(
 
         {/* Configuration */}
         <NavMain
-          label="Configuration"
+          // label="Configuration"
           items={configurationNavigation}
         />
       </SidebarContent>

@@ -145,7 +145,7 @@ export function ProviderForm({ provider, onSaved }: { provider?: Provider | null
         <div className="space-y-2">
           <Label>Model</Label>
           {models.length > 0 ? (
-            <Select value={model} onValueChange={setModel}>
+            <Select value={model} >
               <SelectTrigger><SelectValue placeholder="Select model" /></SelectTrigger>
               <SelectContent>
                 {models.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}

@@ -2,8 +2,6 @@ import * as React from "react";
 import {
   MessageSquare,
   MoreHorizontal,
-  Pencil,
-  Trash2,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
@@ -59,11 +57,6 @@ export function SidebarConversations() {
     };
   }, []);
 
-  const deleteConversation = (id: string) => {
-    setConversations((current) =>
-      current.filter((conversation) => conversation.id !== id),
-    );
-  };
 
   return (
     <SidebarGroup className="min-h-0 flex-1 px-2">
