@@ -14,23 +14,18 @@ const DEFAULT_PROVIDERS: Provider[] = [
 async function readProviders(): Promise<Provider[]> {
   return readJson(STORAGE_KEY, DEFAULT_PROVIDERS);
 }
-async function readSecrets(): Promise<Record<string, string>> {
-  return readJson("provider-secret-index", {});
-}
 async function writeSecret(id: string, secret: string): Promise<void> {
   if (isTauri()) {
     await invoke("set_secret", { key: `provider:${id}`, value: secret });
     return;
   }
-  const secrets = await readSecrets();
-  secrets[id] = secret;
-  await writeJson("provider-secret-index", secrets);
+  if (secret) throw new Error("API keys can only be stored in the packaged Windows desktop app. Browser preview never persists credentials.");
 }
 async function getSecret(id: string): Promise<string> {
   if (isTauri()) {
     return (await invoke<string | null>("get_secret", { key: `provider:${id}` })) ?? "";
   }
-  return (await readSecrets())[id] ?? "";
+  return "";
 }
 
 export async function listProviders(): Promise<Provider[]> {
@@ -78,9 +73,7 @@ export async function deleteProvider(id: string): Promise<void> {
     else await writeJson(ACTIVE_PROVIDER_KEY, null);
   }
   if (isTauri()) await invoke("delete_secret", { key: `provider:${id}` });
-  else {
-    const secrets = await readSecrets(); delete secrets[id]; await writeJson("provider-secret-index", secrets);
-  }
+
   window.dispatchEvent(new Event("imrabo:providers-changed"));
 }
 export async function fetchProviderModels(provider: Provider): Promise<string[]> {
