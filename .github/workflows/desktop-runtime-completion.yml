@@ -1,0 +1,124 @@
+name: Desktop Runtime Completion
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Runtime area to validate
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - agents
+          - sub-agents
+          - mcp
+          - connectors
+          - windows-security
+          - workspace-memory
+          - notifications-scheduler
+          - voice-audio
+      build_installer:
+        description: Build Windows installer after validation
+        required: true
+        type: boolean
+        default: false
+      strict_security:
+        description: Run dependency and Rust security audits
+        required: true
+        type: boolean
+        default: true
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - ".github/workflows/desktop-runtime-completion.yml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-runtime-${{ github.ref }}-${{ inputs.scope || 'all' }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend quality and runtime tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Unit and integration tests
+        run: pnpm test
+      - name: Production frontend build
+        run: pnpm build
+      - name: Dependency audit
+        if: ${{ inputs.strict_security != false }}
+        run: pnpm audit --audit-level high
+
+  rust:
+    name: Tauri native runtime checks
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+      - name: Rust format
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --all-targets
+      - name: Rust clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Rust dependency audit
+        if: ${{ inputs.strict_security != false }}
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit --manifest-path src-tauri/Cargo.toml
+
+  windows_installer:
+    name: Windows installer build
+    runs-on: windows-latest
+    needs: [frontend, rust]
+    if: ${{ inputs.build_installer == true && inputs.scope != 'windows-security' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build MSI and NSIS bundles
+        run: pnpm tauri build --bundles msi,nsis
+      - name: Upload unsigned installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: imrabo-desktop-windows-${{ github.sha }}
+          path: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
