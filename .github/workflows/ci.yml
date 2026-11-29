@@ -65,6 +65,9 @@ jobs:
       - name: Frontend tests
         run: pnpm test
 
+      - name: Frontend production build
+        run: pnpm build
+
       - name: Rust formatting check
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 
