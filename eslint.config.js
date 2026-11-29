@@ -14,10 +14,21 @@ export default defineConfig([
       tseslint.configs.recommended,
       reactHooks.configs.flat.recommended,
       reactRefresh.configs.vite,
-      
     ],
     languageOptions: {
       globals: globals.browser,
+    },
+    rules: {
+      // Existing UI primitives intentionally export helper values alongside components.
+      "react-refresh/only-export-components": "off",
+      // These are warnings while existing state synchronization patterns are refactored.
+      "react-hooks/set-state-in-effect": "warn",
+      // Existing API adapters still contain legacy any annotations; keep visible as warnings.
+      "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { varsIgnorePattern: "^_", argsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+      ],
     },
   },
 ])
