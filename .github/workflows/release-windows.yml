@@ -3,6 +3,10 @@ name: Windows EXE Release
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - ".github/workflows/**"
+      - "src/core/storage/**"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
@@ -67,20 +71,37 @@ jobs:
           $tauri | ConvertTo-Json -Depth 100 | Set-Content "src-tauri/tauri.conf.json" -Encoding utf8
 
           $cargo = Get-Content "src-tauri/Cargo.toml" -Raw
-          $cargoPattern = '(?ms)(\[package\]\s+.*?^version\s*=\s*")[^"]+(")'
+          $cargoPattern = '(?ms)(?<prefix>\[package\]\s+.*?^version\s*=\s*")(?<version>[^"]+)(?<suffix>")'
           if (-not [regex]::IsMatch($cargo, $cargoPattern)) {
             throw "Could not locate the Cargo package version in src-tauri/Cargo.toml"
           }
-          $cargo = [regex]::new($cargoPattern).Replace($cargo, ('$1' + $nextVersion + '$2'), 1)
+          $cargo = [regex]::new($cargoPattern).Replace(
+            $cargo,
+            [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match)
+              $match.Groups["prefix"].Value + $nextVersion + $match.Groups["suffix"].Value
+            },
+            1
+          )
           Set-Content "src-tauri/Cargo.toml" $cargo -Encoding utf8
 
           $lock = Get-Content "src-tauri/Cargo.lock" -Raw
-          $lockPattern = '(?ms)(\[\[package\]\]\s+name\s*=\s*"app"\s+version\s*=\s*")[^"]+(")'
+          $lockPattern = '(?ms)(?<prefix>\[\[package\]\]\s+name\s*=\s*"app"\s+version\s*=\s*")(?<version>[^"]+)(?<suffix>")'
           if (-not [regex]::IsMatch($lock, $lockPattern)) {
             throw "Could not locate the app package version in src-tauri/Cargo.lock"
           }
-          $lock = [regex]::new($lockPattern).Replace($lock, ('$1' + $nextVersion + '$2'), 1)
+          $lock = [regex]::new($lockPattern).Replace(
+            $lock,
+            [System.Text.RegularExpressions.MatchEvaluator]{
+              param($match)
+              $match.Groups["prefix"].Value + $nextVersion + $match.Groups["suffix"].Value
+            },
+            1
+          )
           Set-Content "src-tauri/Cargo.lock" $lock -Encoding utf8
+
+          cargo metadata --manifest-path src-tauri/Cargo.toml --no-deps --format-version 1 | Out-Null
+          cargo metadata --manifest-path src-tauri/Cargo.toml --format-version 1 | Out-Null
 
       - name: Install frontend dependencies
         run: pnpm install --no-frozen-lockfile
