@@ -9,15 +9,19 @@ import type { Provider } from "../types/provider.types";
 export function useProviders() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [activeProviderId, setActiveProviderIdState] = useState<string | null>(
-    getActiveProviderId(),
+    null,
   );
   const [isLoading, setIsLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     setIsLoading(true);
     try {
-      setProviders(await listProviders());
-      setActiveProviderIdState(getActiveProviderId());
+      const [nextProviders, nextActiveProviderId] = await Promise.all([
+        listProviders(),
+        getActiveProviderId(),
+      ]);
+      setProviders(nextProviders);
+      setActiveProviderIdState(nextActiveProviderId);
     } finally {
       setIsLoading(false);
     }
@@ -34,8 +38,8 @@ export function useProviders() {
     };
   }, [refresh]);
 
-  const activate = useCallback((id: string) => {
-    setActiveProviderId(id);
+  const activate = useCallback(async (id: string) => {
+    await setActiveProviderId(id);
     setActiveProviderIdState(id);
   }, []);
 
