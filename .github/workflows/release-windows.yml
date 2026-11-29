@@ -1,12 +1,10 @@
 name: Windows EXE Release
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Desktop CI"]
+    types: [completed]
     branches: [main]
-    paths-ignore:
-      - ".github/workflows/**"
-      - "src/core/storage/**"
-      - "docs/**"
   workflow_dispatch:
 
 permissions:
@@ -19,6 +17,7 @@ concurrency:
 jobs:
   release:
     name: Build and publish Windows NSIS EXE
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: windows-latest
     steps:
       - name: Checkout main and release tags
