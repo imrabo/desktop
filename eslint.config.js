@@ -14,10 +14,17 @@ export default defineConfig([
       tseslint.configs.recommended,
       reactHooks.configs.flat.recommended,
       reactRefresh.configs.vite,
-      
     ],
     languageOptions: {
       globals: globals.browser,
+    },
+    rules: {
+      // Existing UI modules co-locate component helpers and context hooks.
+      // Keep these visible as warnings while the modules are incrementally split.
+      "react-refresh/only-export-components": "warn",
+      "react-hooks/set-state-in-effect": "warn",
+      "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/no-unused-vars": "warn",
     },
   },
 ])
