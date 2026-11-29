@@ -1,52 +1,92 @@
+use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
-use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 const WORKSPACE_DIR: &str = "workspace";
 
 #[derive(Debug, Serialize)]
-pub struct FileEntry { pub path: String, pub name: String, pub is_directory: bool }
+pub struct FileEntry {
+    pub path: String,
+    pub name: String,
+    pub is_directory: bool,
+}
+
 #[derive(Debug, Serialize)]
-pub struct WorkspaceInfo { pub root: String, pub memory: String }
+pub struct WorkspaceInfo {
+    pub root: String,
+    pub memory: String,
+}
 
 fn workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let root = app.path().app_data_dir().map_err(|error| error.to_string())?.join(WORKSPACE_DIR);
+    let root = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?
+        .join(WORKSPACE_DIR);
     fs::create_dir_all(&root).map_err(|error| error.to_string())?;
     Ok(root)
 }
+
 fn validate_relative_path(raw: &str) -> Result<PathBuf, String> {
-    if raw.is_empty() { return Ok(PathBuf::new()); }
+    if raw.is_empty() {
+        return Ok(PathBuf::new());
+    }
     let path = Path::new(raw);
-    if path.is_absolute() { return Err("Absolute paths are not allowed.".into()); }
+    if path.is_absolute() {
+        return Err("Absolute paths are not allowed.".into());
+    }
     for component in path.components() {
         match component {
-            std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_) => return Err("Invalid workspace path.".into()),
+            std::path::Component::ParentDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => {
+                return Err("Invalid workspace path.".into());
+            }
             _ => {}
         }
     }
     Ok(path.to_path_buf())
 }
+
 fn resolve(app: &AppHandle, relative: &str) -> Result<PathBuf, String> {
     Ok(workspace_path(app)?.join(validate_relative_path(relative)?))
 }
+
 #[tauri::command]
 pub fn initialize_workspace(app: AppHandle) -> Result<WorkspaceInfo, String> {
     let root = workspace_path(&app)?;
     let memory = root.join("memory");
     fs::create_dir_all(&memory).map_err(|error| error.to_string())?;
     let primary = memory.join("MEMORY.md");
-    if !primary.exists() { fs::write(primary, "# ImRabo Memory\n\n## Important Information\n\n## Preferences\n\n## Projects\n").map_err(|error| error.to_string())?; }
-    Ok(WorkspaceInfo { root: root.to_string_lossy().into_owned(), memory: memory.to_string_lossy().into_owned() })
+    if !primary.exists() {
+        fs::write(
+            primary,
+            "# ImRabo Memory\n\n## Important Information\n\n## Preferences\n\n## Projects\n",
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    Ok(WorkspaceInfo {
+        root: root.to_string_lossy().into_owned(),
+        memory: memory.to_string_lossy().into_owned(),
+    })
 }
+
 #[tauri::command]
 pub fn read_workspace_file(app: AppHandle, relative_path: String) -> Result<String, String> {
     let path = resolve(&app, &relative_path)?;
-    if !path.is_file() { return Err(format!("File not found: {relative_path}")); }
+    if !path.is_file() {
+        return Err(format!("File not found: {relative_path}"));
+    }
     fs::read_to_string(path).map_err(|error| error.to_string())
 }
+
 #[tauri::command]
-pub fn write_workspace_file(app: AppHandle, relative_path: String, content: String) -> Result<(), String> {
+pub fn write_workspace_file(
+    app: AppHandle,
+    relative_path: String,
+    content: String,
+) -> Result<(), String> {
     let path = resolve(&app, &relative_path)?;
     let parent = path.parent().ok_or("Invalid parent path")?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -54,43 +94,79 @@ pub fn write_workspace_file(app: AppHandle, relative_path: String, content: Stri
     fs::write(&temp, content).map_err(|error| error.to_string())?;
     fs::rename(temp, path).map_err(|error| error.to_string())
 }
+
 #[tauri::command]
 pub fn delete_workspace_file(app: AppHandle, relative_path: String) -> Result<(), String> {
     let path = resolve(&app, &relative_path)?;
-    if path.is_dir() { return Err("Only files can be deleted.".into()); }
-    if path.exists() { fs::remove_file(path).map_err(|error| error.to_string())?; }
+    if path.is_dir() {
+        return Err("Only files can be deleted.".into());
+    }
+    if path.exists() {
+        fs::remove_file(path).map_err(|error| error.to_string())?;
+    }
     Ok(())
 }
+
 #[tauri::command]
-pub fn list_workspace_directory(app: AppHandle, relative_path: String) -> Result<Vec<FileEntry>, String> {
+pub fn list_workspace_directory(
+    app: AppHandle,
+    relative_path: String,
+) -> Result<Vec<FileEntry>, String> {
     let directory = resolve(&app, &relative_path)?;
     fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    if !directory.is_dir() { return Err("Path is not a directory.".into()); }
+    if !directory.is_dir() {
+        return Err("Path is not a directory.".into());
+    }
     let mut entries = Vec::new();
     for item in fs::read_dir(&directory).map_err(|error| error.to_string())? {
         let item = item.map_err(|error| error.to_string())?;
         let metadata = item.metadata().map_err(|error| error.to_string())?;
         let name = item.file_name().to_string_lossy().into_owned();
-        let path = if relative_path.is_empty() { PathBuf::from(&name) } else { PathBuf::from(&relative_path).join(&name) };
-        entries.push(FileEntry { path: path.to_string_lossy().replace('\\', "/"), name, is_directory: metadata.is_dir() });
+        let path = if relative_path.is_empty() {
+            PathBuf::from(&name)
+        } else {
+            PathBuf::from(&relative_path).join(&name)
+        };
+        entries.push(FileEntry {
+            path: path.to_string_lossy().replace('\\', "/"),
+            name,
+            is_directory: metadata.is_dir(),
+        });
     }
-    entries.sort_by(|a,b| b.is_directory.cmp(&a.is_directory).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    entries.sort_by(|a, b| {
+        b.is_directory
+            .cmp(&a.is_directory)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
     Ok(entries)
 }
 
 fn app_data_file(app: &AppHandle, relative: &str) -> Result<PathBuf, String> {
-    let base = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
     let rel = validate_relative_path(relative)?;
     Ok(base.join(rel))
 }
+
 #[tauri::command]
 pub fn read_app_data(app: AppHandle, relative_path: String) -> Result<Option<String>, String> {
     let path = app_data_file(&app, &relative_path)?;
-    if !path.exists() { return Ok(None); }
-    fs::read_to_string(path).map(Some).map_err(|error| error.to_string())
+    if !path.exists() {
+        return Ok(None);
+    }
+    fs::read_to_string(path)
+        .map(Some)
+        .map_err(|error| error.to_string())
 }
+
 #[tauri::command]
-pub fn write_app_data(app: AppHandle, relative_path: String, content: String) -> Result<(), String> {
+pub fn write_app_data(
+    app: AppHandle,
+    relative_path: String,
+    content: String,
+) -> Result<(), String> {
     let path = app_data_file(&app, &relative_path)?;
     let parent = path.parent().ok_or("Invalid parent directory")?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -98,9 +174,12 @@ pub fn write_app_data(app: AppHandle, relative_path: String, content: String) ->
     fs::write(&temp, content).map_err(|error| error.to_string())?;
     fs::rename(temp, path).map_err(|error| error.to_string())
 }
+
 #[tauri::command]
 pub fn delete_app_data(app: AppHandle, relative_path: String) -> Result<(), String> {
     let path = app_data_file(&app, &relative_path)?;
-    if path.exists() && path.is_file() { fs::remove_file(path).map_err(|error| error.to_string())?; }
+    if path.exists() && path.is_file() {
+        fs::remove_file(path).map_err(|error| error.to_string())?;
+    }
     Ok(())
 }
