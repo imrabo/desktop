@@ -63,11 +63,11 @@ jobs:
           $tauri | ConvertTo-Json -Depth 100 | Set-Content "src-tauri/tauri.conf.json" -Encoding utf8
 
           $cargo = Get-Content "src-tauri/Cargo.toml" -Raw
-          $cargo = [regex]::Replace($cargo, '(?ms)(\[package\]\s+.*?^version\s*=\s*")[^"]+(")', ('$1' + $nextVersion + '$2'), 1)
+          $cargo = [regex]::new('(?ms)(\[package\]\s+.*?^version\s*=\s*")[^"]+(")').Replace($cargo, ('$1' + $nextVersion + '$2'), 1)
           Set-Content "src-tauri/Cargo.toml" $cargo -Encoding utf8
 
           $lock = Get-Content "src-tauri/Cargo.lock" -Raw
-          $lock = [regex]::Replace($lock, '(?ms)(\[\[package\]\]\s+name\s*=\s*"app"\s+version\s*=\s*")[^"]+(")', ('$1' + $nextVersion + '$2'), 1)
+          $lock = [regex]::new('(?ms)(\[\[package\]\]\s+name\s*=\s*"app"\s+version\s*=\s*")[^"]+(")').Replace($lock, ('$1' + $nextVersion + '$2'), 1)
           Set-Content "src-tauri/Cargo.lock" $lock -Encoding utf8
 
       - name: Install frontend dependencies
