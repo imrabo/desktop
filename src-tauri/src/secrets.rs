@@ -1,6 +1,7 @@
 #[cfg(windows)]
 use keyring::Entry;
 
+#[cfg(windows)]
 fn credential_entry(key: &str) -> Result<Entry, String> {
     if key.trim().is_empty() || key.len() > 512 {
         return Err("Credential key must contain 1–512 characters.".into());
