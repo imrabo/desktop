@@ -1,49 +1,25 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 
-export interface FileEntry {
-  path: string;
-  name: string;
-  isDirectory: boolean;
+export interface WorkspaceInfo { root: string; memory: string }
+export interface WorkspaceEntry { path: string; name: string; is_directory: boolean }
+
+export async function initializeWorkspace(): Promise<WorkspaceInfo | null> {
+  if (!isTauri()) return null;
+  return invoke<WorkspaceInfo>("initialize_workspace");
 }
-
-export interface WorkspaceInfo {
-  root: string;
-  memory: string;
+export async function readWorkspaceFile(relativePath: string): Promise<string> {
+  if (!isTauri()) throw new Error("Native workspace storage is available in the desktop application.");
+  return invoke<string>("read_workspace_file", { relativePath });
 }
-
-export const tauriFilesystem = {
-  initializeWorkspace(): Promise<WorkspaceInfo> {
-    return invoke<WorkspaceInfo>("initialize_workspace");
-  },
-
-  readFile(path: string): Promise<string> {
-    return invoke<string>("read_workspace_file", {
-      relativePath: path,
-    });
-  },
-
-  writeFile(
-    path: string,
-    content: string,
-  ): Promise<void> {
-    return invoke("write_workspace_file", {
-      relativePath: path,
-      content,
-    });
-  },
-
-  deleteFile(path: string): Promise<void> {
-    return invoke("delete_workspace_file", {
-      relativePath: path,
-    });
-  },
-
-  listDirectory(path = ""): Promise<FileEntry[]> {
-    return invoke<FileEntry[]>(
-      "list_workspace_directory",
-      {
-        relativePath: path,
-      },
-    );
-  },
-};
+export async function writeWorkspaceFile(relativePath: string, content: string): Promise<void> {
+  if (!isTauri()) throw new Error("Native workspace storage is available in the desktop application.");
+  return invoke("write_workspace_file", { relativePath, content });
+}
+export async function deleteWorkspaceFile(relativePath: string): Promise<void> {
+  if (!isTauri()) throw new Error("Native workspace storage is available in the desktop application.");
+  return invoke("delete_workspace_file", { relativePath });
+}
+export async function listWorkspaceDirectory(relativePath = ""): Promise<WorkspaceEntry[]> {
+  if (!isTauri()) throw new Error("Native workspace storage is available in the desktop application.");
+  return invoke<WorkspaceEntry[]>("list_workspace_directory", { relativePath });
+}

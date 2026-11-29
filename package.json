@@ -10,7 +10,9 @@
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "install-types": "pnpm dlx typesync && pnpm install"
+    "install-types": "pnpm dlx typesync && pnpm install",
+    "test": "vitest run --passWithNoTests",
+    "tauri": "tauri"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
