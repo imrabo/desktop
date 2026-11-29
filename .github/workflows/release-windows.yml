@@ -1,4 +1,4 @@
-name: Windows Release
+name: Windows EXE Release
 
 on:
   push:
@@ -9,15 +9,15 @@ permissions:
   contents: write
 
 concurrency:
-  group: desktop-windows-release-main
+  group: desktop-windows-exe-release
   cancel-in-progress: false
 
 jobs:
   release:
-    name: Build and publish incremental Windows release
+    name: Build and publish Windows NSIS EXE
     runs-on: windows-latest
     steps:
-      - name: Checkout latest main with tags
+      - name: Checkout main and release tags
         uses: actions/checkout@v4
         with:
           ref: main
@@ -34,23 +34,27 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Calculate next patch version and synchronize project metadata
+      - name: Calculate next patch version
         id: version
         shell: pwsh
         run: |
-          git fetch --tags --force
-          $latestTag = git tag --list "v[0-9]*" --sort=-version:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
+          git fetch origin main --tags --force
+          $latestTag = git tag --list "v[0-9]*" --sort=-version:refname |
+            Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } |
+            Select-Object -First 1
+
           if ($latestTag) {
             $baseVersion = $latestTag.TrimStart("v")
           } else {
-            $config = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
-            $baseVersion = $config.version
+            $tauri = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
+            $baseVersion = $tauri.version
           }
 
           $parts = $baseVersion.Split(".")
           if ($parts.Count -ne 3 -or ($parts | Where-Object { $_ -notmatch '^\d+$' })) {
             throw "Cannot increment non-semver version: $baseVersion"
           }
+
           $nextVersion = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
           "version=$nextVersion" >> $env:GITHUB_OUTPUT
 
@@ -63,17 +67,25 @@ jobs:
           $tauri | ConvertTo-Json -Depth 100 | Set-Content "src-tauri/tauri.conf.json" -Encoding utf8
 
           $cargo = Get-Content "src-tauri/Cargo.toml" -Raw
-          $cargo = [regex]::new('(?ms)(\[package\]\s+.*?^version\s*=\s*")[^"]+(")').Replace($cargo, ('$1' + $nextVersion + '$2'), 1)
+          $cargoPattern = '(?ms)(\[package\]\s+.*?^version\s*=\s*")[^"]+(")'
+          if (-not [regex]::IsMatch($cargo, $cargoPattern)) {
+            throw "Could not locate the Cargo package version in src-tauri/Cargo.toml"
+          }
+          $cargo = [regex]::new($cargoPattern).Replace($cargo, ('$1' + $nextVersion + '$2'), 1)
           Set-Content "src-tauri/Cargo.toml" $cargo -Encoding utf8
 
           $lock = Get-Content "src-tauri/Cargo.lock" -Raw
-          $lock = [regex]::new('(?ms)(\[\[package\]\]\s+name\s*=\s*"app"\s+version\s*=\s*")[^"]+(")').Replace($lock, ('$1' + $nextVersion + '$2'), 1)
+          $lockPattern = '(?ms)(\[\[package\]\]\s+name\s*=\s*"app"\s+version\s*=\s*")[^"]+(")'
+          if (-not [regex]::IsMatch($lock, $lockPattern)) {
+            throw "Could not locate the app package version in src-tauri/Cargo.lock"
+          }
+          $lock = [regex]::new($lockPattern).Replace($lock, ('$1' + $nextVersion + '$2'), 1)
           Set-Content "src-tauri/Cargo.lock" $lock -Encoding utf8
 
       - name: Install frontend dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Setup Rust
+      - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
@@ -83,17 +95,20 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
 
-      - name: Build Windows installers
-        run: pnpm tauri build --bundles msi,nsis
+      - name: Build Windows EXE installer
+        run: pnpm tauri build --bundles nsis
 
-      - name: Generate SHA-256 checksums
+      - name: Verify EXE installer and generate checksum
         shell: pwsh
         run: |
-          $files = Get-ChildItem src-tauri/target/release/bundle -Recurse -File | Where-Object { $_.Extension -in ".msi", ".exe" }
-          if (-not $files) { throw "No Windows installers generated." }
-          $files | ForEach-Object {
-            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($_.Name)" | Out-File -Append -Encoding ascii SHA256SUMS.txt
+          $files = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -File
+          if (-not $files) {
+            throw "Tauri did not produce an NSIS .exe installer."
+          }
+
+          foreach ($file in $files) {
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($file.Name)" | Out-File -Append -Encoding ascii "SHA256SUMS.txt"
           }
 
       - name: Commit release version metadata
@@ -102,10 +117,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
-          git commit -m "chore(release): v${{ steps.version.outputs.version }}"
+          git commit -m "chore(release): v${{ steps.version.outputs.version }} [skip ci]"
           git push origin HEAD:main
 
-      - name: Create incremental GitHub Release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
@@ -114,84 +129,5 @@ jobs:
           generate_release_notes: true
           make_latest: true
           files: |
-            src-tauri/target/release/bundle/msi/*.msi
-            src-tauri/target/release/bundle/nsis/*.exe
-            SHA256SUMS.txt
- } | Select-Object -First 1
-          if ($latestTag) {
-            $baseVersion = $latestTag.TrimStart("v")
-          } else {
-            $config = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
-            $baseVersion = $config.version
-          }
-
-          $parts = $baseVersion.Split(".")
-          if ($parts.Count -ne 3 -or ($parts | Where-Object { $_ -notmatch '^\d+$' })) {
-            throw "Cannot increment non-semver version: $baseVersion"
-          }
-          $nextVersion = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
-          "version=$nextVersion" >> $env:GITHUB_OUTPUT
-
-          $package = Get-Content "package.json" -Raw | ConvertFrom-Json
-          $package.version = $nextVersion
-          $package | ConvertTo-Json -Depth 100 | Set-Content "package.json" -Encoding utf8
-
-          $tauri = Get-Content "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
-          $tauri.version = $nextVersion
-          $tauri | ConvertTo-Json -Depth 100 | Set-Content "src-tauri/tauri.conf.json" -Encoding utf8
-
-          $cargo = Get-Content "src-tauri/Cargo.toml" -Raw
-          $cargo = [regex]::Replace($cargo, '(?ms)(\[package\]\s+.*?^version\s*=\s*")[^"]+(")', ('$1' + $nextVersion + '$2'), 1)
-          Set-Content "src-tauri/Cargo.toml" $cargo -Encoding utf8
-
-          $lock = Get-Content "src-tauri/Cargo.lock" -Raw
-          $lock = [regex]::Replace($lock, '(?ms)(\[\[package\]\]\s+name\s*=\s*"app"\s+version\s*=\s*")[^"]+(")', ('$1' + $nextVersion + '$2'), 1)
-          Set-Content "src-tauri/Cargo.lock" $lock -Encoding utf8
-
-      - name: Install frontend dependencies
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-
-      - name: Cache Rust dependencies
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-
-      - name: Build Windows installers
-        run: pnpm tauri build --bundles msi,nsis
-
-      - name: Generate SHA-256 checksums
-        shell: pwsh
-        run: |
-          $files = Get-ChildItem src-tauri/target/release/bundle -Recurse -File | Where-Object { $_.Extension -in ".msi", ".exe" }
-          if (-not $files) { throw "No Windows installers generated." }
-          $files | ForEach-Object {
-            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($_.Name)" | Out-File -Append -Encoding ascii SHA256SUMS.txt
-          }
-
-      - name: Commit release version metadata
-        shell: pwsh
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
-          git commit -m "chore(release): v${{ steps.version.outputs.version }}"
-          git push origin HEAD:main
-
-      - name: Create incremental GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.version.outputs.version }}
-          target_commitish: main
-          name: ImRabo Desktop v${{ steps.version.outputs.version }}
-          generate_release_notes: true
-          make_latest: true
-          files: |
-            src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/nsis/*.exe
             SHA256SUMS.txt
