@@ -39,7 +39,7 @@ jobs:
         shell: pwsh
         run: |
           git fetch --tags --force
-          $latestTag = git tag --list "v[0-9]*" --sort=-version:refname | Where-Object { $_ -match '^v\\d+\\.\\d+\\.\\d+
+          $latestTag = git tag --list "v[0-9]*" --sort=-version:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
           if ($latestTag) {
             $baseVersion = $latestTag.TrimStart("v")
           } else {
