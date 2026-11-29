@@ -1,4 +1,4 @@
-name: Desktop CI
+name: CI
 
 on:
   push:
@@ -15,45 +15,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  frontend:
-    name: Frontend quality and Windows build validation
+  ci:
+    name: Desktop CI
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
         with:
           version: 10
-      - uses: actions/setup-node@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Typecheck
-        run: pnpm typecheck
-      - name: Lint
-        run: pnpm lint
-      - name: Formatting check
-        run: pnpm exec prettier --check "src/**/*.{ts,tsx}" "vite.config.ts"
-      - name: Frontend build
-        run: pnpm build
-      - name: Frontend tests
-        run: pnpm test -- --run
 
-  rust:
-    name: Rust checks
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
           components: rustfmt, clippy
-      - name: Format Rust sources and verify formatting
-        run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml --all
-          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Frontend formatting check
+        run: pnpm exec prettier --check "src/**/*.{ts,tsx}" "vite.config.ts"
+
+      - name: Frontend tests
+        run: pnpm test
+
+      - name: Frontend production build
+        run: pnpm build
+
+      - name: Rust formatting check
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
-      - name: Rust clippy
+        run: cargo test --manifest-path src-tauri/Cargo.toml --all-targets
+
+      - name: Rust Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
