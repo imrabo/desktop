@@ -1,4 +1,5 @@
 import { markdownStore } from "@/core/storage/markdown-store";
+import { initializeWorkspace } from "@/core/storage/tauri-filesystem";
 import type { MemoryDocument } from "../types";
 
 
@@ -16,6 +17,7 @@ function normalizeFileName(title: string): string {
 
 export const memoryStore = {
   async initialize(): Promise<void> {
+    await initializeWorkspace();
     const documents =
       await markdownStore.list(MEMORY_DIRECTORY);
 
