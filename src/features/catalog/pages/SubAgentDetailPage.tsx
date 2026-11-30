@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useCatalog } from "../hooks/useCatalog";
+import { fetchCatalogManifest } from "../catalogService";
+import { useQuery } from "@tanstack/react-query";
 import { useAgents } from "@/features/agents/hooks/useAgents";
 import { saveAgent } from "@/features/agents/services/agentService";
 import { updateSettings } from "@/features/settings/services/settingsService";
@@ -19,7 +21,13 @@ export default function SubAgentDetailPage() {
   const { settings } = useSettings();
   const [status, setStatus] = useState("");
   const entry = useMemo(() => catalog.data?.find((item) => item.id === id), [catalog.data, id]);
-  const manifest = useMemo(() => installed.data?.find((item) => item.id === id), [installed.data, id]);
+  const manifestQuery = useQuery({
+    queryKey: ["catalog-manifest", "agents", id],
+    queryFn: () => entry ? fetchCatalogManifest("agents", entry) : Promise.reject(new Error("Sub-agent is not in the catalog.")),
+    enabled: !!entry,
+    staleTime: 5 * 60_000,
+  });
+  const manifest = manifestQuery.data ?? installed.data?.find((item) => item.id === id);
   const agent = agents.find((item) => item.catalogId === id || item.id === `catalog-${id}`);
   const isActive = !!agent && agent.enabled !== false && settings?.selectedAgentId === agent.id;
 

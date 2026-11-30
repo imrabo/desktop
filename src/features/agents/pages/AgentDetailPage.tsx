@@ -73,7 +73,7 @@ export default function AgentDetailPage() {
   const builtinTools = useMemo(() => toolItems.filter((tool) => tool.source !== "connector"), [toolItems]);
   const connectorTools = useMemo(() => toolItems.filter((tool) => tool.source === "connector"), [toolItems]);
   const availableConnectors = connectorsQuery.data ?? [];
-  const active = !!current && settings?.selectedAgentId === current.id;
+  const active = !!current && (settings?.selectedAgentId ?? "default") === current.id;
 
   useEffect(() => {
     if (!current) return;
