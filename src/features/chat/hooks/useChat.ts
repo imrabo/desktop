@@ -1,108 +1,95 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sendMessage } from "../services/chatService";
 import type { ChatMessage } from "../types/chat.types";
-
-const STORAGE_KEY = "imrabo.chat.messages.v1";
-
-function loadMessages(): ChatMessage[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as ChatMessage[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function persist(messages: ChatMessage[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
-}
-
-export function useChat() {
-  const [messages, setMessages] = useState<ChatMessage[]>(loadMessages);
+import { createConversation, loadConversationState, saveConversationState, titleFromMessages } from "../services/conversationStore";
+export function useChat(conversationId?: string) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState(conversationId ?? "");
+  const [ready, setReady] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-
+  const messagesRef = useRef<ChatMessage[]>([]);
   useEffect(() => {
-    const newChat = () => {
-      abortRef.current?.abort();
-      setMessages([]);
+    let active = true;
+    setReady(false);
+    loadConversationState().then(async (state) => {
+      if (!active) return;
+      let conversation = conversationId ? state.conversations.find((item) => item.id === conversationId) : state.conversations.find((item) => item.messages.length > 0);
+      if (!conversation) { conversation = createConversation(); await saveConversationState({ ...state, conversations: [conversation, ...state.conversations] }); }
+      setActiveConversationId(conversation.id);
+      setMessages(conversation.messages);
+      messagesRef.current = conversation.messages;
       setError(null);
-      persist([]);
-    };
-
-    window.addEventListener("imrabo:new-chat", newChat);
-    return () => window.removeEventListener("imrabo:new-chat", newChat);
-  }, []);
-
-  const send = useCallback(
-    async (content: string) => {
-      const value = content.trim();
-      if (!value || isSending) return;
-
-      setError(null);
-      const userMessage: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: "user",
-        content: value,
-        createdAt: new Date().toISOString(),
-      };
-
-      const nextMessages = [...messages, userMessage];
-      setMessages(nextMessages);
-      persist(nextMessages);
-      setIsSending(true);
-
-      const controller = new AbortController();
-      abortRef.current = controller;
-
-      try {
-        const response = await sendMessage({
-          history: nextMessages,
-          signal: controller.signal,
-          onToken: (token) => {
-            setMessages((current) => {
-              const last = current[current.length - 1];
-              if (!last || last.role !== "assistant") return current;
-              const updated = [...current];
-              updated[updated.length - 1] = {
-                ...last,
-                content: last.content + token,
-              };
-              return updated;
-            });
-          },
-        });
-
-        setMessages((current) => {
-          const updated = [...current, response];
-          persist(updated);
-          return updated;
-        });
-      } catch (cause) {
-        if (controller.signal.aborted) return;
-        const message = cause instanceof Error ? cause.message : "Request failed.";
-        setError(message);
-      } finally {
-        abortRef.current = null;
-        setIsSending(false);
-      }
-    },
-    [isSending, messages],
-  );
-
-  const stop = useCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setIsSending(false);
-  }, []);
-
-  const clear = useCallback(() => {
-    stop();
-    setMessages([]);
+      setReady(true);
+    });
+    return () => { active = false; abortRef.current?.abort(); };
+  }, [conversationId]);
+  const persist = useCallback(async (nextMessages: ChatMessage[]) => {
+    if (!activeConversationId) return;
+    const state = await loadConversationState();
+    const previous = state.conversations.find((item) => item.id === activeConversationId);
+    const next = { id: activeConversationId, title: previous?.title === "New conversation" || !previous?.title ? titleFromMessages(nextMessages) : previous.title, messages: nextMessages, updatedAt: new Date().toISOString(), projectId: previous?.projectId ?? null };
+    await saveConversationState({ ...state, conversations: [next, ...state.conversations.filter((item) => item.id !== activeConversationId)] });
+  }, [activeConversationId]);
+  const send = useCallback(async (content: string) => {
+    const value = content.trim();
+    if (!value || isSending || !ready) return;
     setError(null);
-    persist([]);
-  }, [stop]);
-
-  return { messages, isSending, error, send, stop, clear };
+    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content: value, createdAt: new Date().toISOString() };
+    const nextMessages = [...messagesRef.current, userMessage];
+    setMessages(nextMessages);
+    messagesRef.current = nextMessages;
+    await persist(nextMessages);
+    setIsSending(true);
+    const startedAt = performance.now();
+    let firstTokenAt: number | null = null;
+    let outputCharacters = 0;
+    let reportedUsage: { promptTokens?: number; completionTokens?: number } = {};
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      const response = await sendMessage({
+        history: nextMessages, signal: controller.signal,
+        onUsage: (usage) => { reportedUsage = usage; },
+        onToken: (token) => {
+          if (firstTokenAt === null) firstTokenAt = performance.now();
+          outputCharacters += token.length;
+          const current = messagesRef.current;
+          const last = current[current.length - 1];
+          const updated = last?.role === "assistant" ? [...current.slice(0, -1), { ...last, content: last.content + token }] : [...current, { id: crypto.randomUUID(), role: "assistant" as const, content: token, createdAt: new Date().toISOString() }];
+          messagesRef.current = updated;
+          setMessages(updated);
+        },
+      });
+      const durationMs = Math.max(1, Math.round(performance.now() - (firstTokenAt ?? startedAt)));
+      const estimatedCompletionTokens = Math.max(1, Math.ceil(outputCharacters / 4));
+      const estimatedPromptTokens = Math.max(1, Math.ceil(nextMessages.reduce((total, item) => total + item.content.length, 0) / 4));
+      const completionTokens = response.metrics?.completionTokens ?? reportedUsage.completionTokens ?? estimatedCompletionTokens;
+      const promptTokens = response.metrics?.promptTokens ?? reportedUsage.promptTokens ?? estimatedPromptTokens;
+      const estimated = (!response.metrics?.completionTokens && !reportedUsage.completionTokens) || (!response.metrics?.promptTokens && !reportedUsage.promptTokens);
+      const finalResponse: ChatMessage = { ...response, metrics: { promptTokens, completionTokens, tokensPerSecond: Math.round((completionTokens / (durationMs / 1000)) * 10) / 10, durationMs, estimated } };
+      const updated = [...nextMessages, finalResponse];
+      setMessages(updated);
+      messagesRef.current = updated;
+      await persist(updated);
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Request failed.");
+      await persist(messagesRef.current);
+    } finally { abortRef.current = null; setIsSending(false); }
+  }, [isSending, persist, ready]);
+  const retry = useCallback(async () => {
+    const previous = messagesRef.current;
+    const lastUser = [...previous].reverse().find((message) => message.role === "user");
+    if (!lastUser || isSending) return;
+    const lastIndex = previous.lastIndexOf(lastUser);
+    const context = previous.slice(0, lastIndex);
+    setMessages(context);
+    messagesRef.current = context;
+    await persist(context);
+    await send(lastUser.content);
+  }, [isSending, persist, send]);
+  const stop = useCallback(() => { abortRef.current?.abort(); abortRef.current = null; setIsSending(false); }, []);
+  const clear = useCallback(async () => { stop(); setMessages([]); messagesRef.current = []; setError(null); await persist([]); }, [persist, stop]);
+  return { messages, isSending, error, send, stop, clear, retry, ready, conversationId: activeConversationId };
 }
