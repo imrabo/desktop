@@ -1,4 +1,5 @@
-import type { Settings } from "../types/settings.types";\nimport { useTheme } from "@/components/theme-provider";
+import type { Settings } from "../types/settings.types";
+import { useTheme } from "@/components/theme-provider";
 
 import {
   Card,
@@ -21,10 +22,9 @@ interface GeneralSettingsProps {
   onChange: (patch: Partial<Settings>) => void;
 }
 
-export function GeneralSettings({
-  settings,
-  onChange,
-}: GeneralSettingsProps) {
+export function GeneralSettings({ settings, onChange }: GeneralSettingsProps) {
+  const { setTheme } = useTheme();
+
   return (
     <Card>
       <CardHeader>
@@ -37,13 +37,9 @@ export function GeneralSettings({
       <CardContent className="space-y-6">
         <div className="flex items-center justify-between gap-6">
           <div className="space-y-1">
-            <label
-              htmlFor="theme"
-              className="text-sm font-medium"
-            >
+            <label htmlFor="theme" className="text-sm font-medium">
               Theme
             </label>
-
             <p className="text-sm text-muted-foreground">
               Choose how ImRabo should appear.
             </p>
@@ -51,31 +47,19 @@ export function GeneralSettings({
 
           <Select
             value={settings.theme}
-            onValueChange={(value) =>
-              onChange({
-                theme: value as Settings["theme"],
-              })
-            }
+            onValueChange={(value) => {
+              const nextTheme = value as Settings["theme"];
+              onChange({ theme: nextTheme });
+              setTheme(nextTheme);
+            }}
           >
-            <SelectTrigger
-              id="theme"
-              className="w-[160px]"
-            >
+            <SelectTrigger id="theme" className="w-[160px] rounded-xl">
               <SelectValue placeholder="Select theme" />
             </SelectTrigger>
-
             <SelectContent>
-              <SelectItem value="system">
-                System
-              </SelectItem>
-
-              <SelectItem value="light">
-                Light
-              </SelectItem>
-
-              <SelectItem value="dark">
-                Dark
-              </SelectItem>
+              <SelectItem value="system">System</SelectItem>
+              <SelectItem value="light">Light</SelectItem>
+              <SelectItem value="dark">Dark</SelectItem>
             </SelectContent>
           </Select>
         </div>
