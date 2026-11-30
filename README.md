@@ -1,21 +1,33 @@
-# React + TypeScript + Vite + shadcn/ui
+# Imrabo Desktop
 
-This is a template for a new Vite project with React, TypeScript, and shadcn/ui.
+Imrabo Desktop is the desktop application for the Imrabo AI workspace, built with React, TypeScript, Vite, and Tauri.
 
-## Adding components
+## Screenshots
 
-To add components to your app, run the following command:
+The screenshot below shows the current desktop application interface.
+
+![Imrabo Desktop](public/screenshots/HomePage.png)
+
+## Tech stack
+
+- React
+- TypeScript
+- Vite
+- Tauri
+- shadcn/ui
+
+## Development
+
+Install dependencies:
 
 ```bash
-npx shadcn@latest add button
+pnpm install
 ```
 
-This will place the ui components in the `src/components` directory.
+Start the development server:
 
-## Using components
-
-To use the components in your app, import them as follows:
-
-```tsx
-import { Button } from "@/components/ui/button"
+```bash
+pnpm dev
 ```
+
+For desktop packaging and platform-specific commands, refer to the project scripts in `package.json` and the Tauri configuration under `src-tauri/`.
