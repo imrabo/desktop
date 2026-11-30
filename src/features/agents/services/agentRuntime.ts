@@ -1,6 +1,7 @@
 import { getAgent } from "./agentService";
 import { sendMessage } from "@/features/chat/services/chatService";
-import { listInstalledConnectors } from "@/features/catalog/services/connectorRuntime";\nimport { listBuiltinTools } from "@/features/tools/services/toolRegistry";
+import { listInstalledConnectors } from "@/features/catalog/services/connectorRuntime";
+import { listBuiltinTools } from "@/features/tools/services/toolRegistry";
 import type { ChatMessage } from "@/features/chat/types/chat.types";
 
 export interface AgentRunInput {
@@ -43,7 +44,11 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
   const connectorToolIds = installedConnectors
     .filter((connector) => dependencyIds.has(connector.id) && connector.connected && connector.enabled)
     .flatMap((connector) => connector.runtimeTools.map((tool) => `${connector.id}__${tool.name}`));
-  let enabledBuiltinIds = agent.enabledTools ?? [];\n  if (agent.id === "default" && enabledBuiltinIds.length === 0) {\n    enabledBuiltinIds = (await listBuiltinTools()).filter((tool) => tool.available && tool.enabled).map((tool) => tool.id);\n  }\n  const toolAllowlist = [...new Set([...enabledBuiltinIds, ...connectorToolIds])];
+  let enabledBuiltinIds = agent.enabledTools ?? [];
+  if (agent.id === "default" && enabledBuiltinIds.length === 0) {
+    enabledBuiltinIds = (await listBuiltinTools()).filter((tool) => tool.available && tool.enabled).map((tool) => tool.id);
+  }
+  const toolAllowlist = [...new Set([...enabledBuiltinIds, ...connectorToolIds])];
 
   const startedAt = new Date().toISOString();
   const systemInstructions = [
