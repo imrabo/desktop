@@ -19,7 +19,7 @@ import { Link, useNavigate } from "react-router-dom"
 import { MoreHorizontal, PlusCircle, Eye, Crown } from "lucide-react"
 
 export const ConnectorsPage: React.FC = () => {
-  const { isLoading } = useConnectorsQuery()
+  const { isLoading, data: connectorResponse, error } = useConnectorsQuery()\n  const connectorRows = connectorResponse?.data ?? []
   const { mutate: deleteConnector } = useDeleteConnectorMutation()
   const router = useNavigate()
 
@@ -41,7 +41,7 @@ export const ConnectorsPage: React.FC = () => {
                 src={connector.thumbnail}
                 alt={connector.title}
                 className="h-10 w-10 rounded-lg object-cover"
-              />
+              />\n      {error instanceof Error && (\n        <p role="alert" className="text-sm text-destructive">{error.message}</p>\n      )}
             )}
             <div>
               <p className="font-bold text-foreground">{connector.title}</p>
@@ -174,7 +174,7 @@ export const ConnectorsPage: React.FC = () => {
       {/* Main Table Card */}
       <DataTable
         columns={columns}
-        data={[]}
+        data={connectorRows}
         searchKey="title"
         searchPlaceholder="Search connectors by title..."
         loading={isLoading}
