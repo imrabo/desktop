@@ -31,7 +31,6 @@ import {
 import { SidebarConversations } from "@/components/sidebar-conversations"
 import { useConversationState } from "@/features/chat/hooks/useConversationState"
 
-import { Button } from "@/components/ui/button"
 
 const navigation = [
   { title: "New Chat", url: "/chat", icon: MessageSquare },
@@ -83,16 +82,6 @@ export function AppSidebar({ ...props }) {
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     }))
   }, [projects, conversations])
-
-  const unassignedConversations = useMemo(() => {
-    return conversations
-      .filter(
-        (chat) =>
-          !chat.projectId ||
-          !projects.some((project) => project.id === chat.projectId)
-      )
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  }, [conversations, projects])
 
   const openNavigation = async (url: string) => {
     if (url === "/chat") {
