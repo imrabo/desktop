@@ -4,12 +4,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-
 type Density = "comfortable" | "compact";
 type Radius = "default" | "large" | "full";
-type Accent = "blue" | "violet" | "green" | "orange";
+type Accent = "default" | "blue" | "violet" | "green" | "orange";
 const KEY = "imrabo-appearance";
-const defaults = { density: "comfortable" as Density, radius: "default" as Radius, accent: "blue" as Accent, reducedMotion: false };
+const defaults = { density: "comfortable" as Density, radius: "default" as Radius, accent: "default" as Accent, reducedMotion: false };
 export function AppearanceSettings() {
   const { theme } = useTheme();
   const [appearance, setAppearance] = useState(defaults);
@@ -26,7 +25,7 @@ export function AppearanceSettings() {
   return <section className="space-y-4"><Card><CardHeader><CardTitle>Appearance</CardTitle><CardDescription>Adjust the interface while keeping the existing Imrabo component styling.</CardDescription></CardHeader><CardContent className="space-y-6">
     <div className="space-y-2"><Label>Interface density</Label><ToggleGroup value={appearance.density} onValueChange={(value) => value && update("density", value as Density)} variant="outline"><ToggleGroupItem value="comfortable">Comfortable</ToggleGroupItem><ToggleGroupItem value="compact">Compact</ToggleGroupItem></ToggleGroup></div>
     <div className="space-y-2"><Label>Corner radius</Label><ToggleGroup value={appearance.radius} onValueChange={(value) => value && update("radius", value as Radius)} variant="outline"><ToggleGroupItem value="default">Default</ToggleGroupItem><ToggleGroupItem value="large">Large</ToggleGroupItem><ToggleGroupItem value="full">Pill</ToggleGroupItem></ToggleGroup></div>
-    <div className="space-y-2"><Label>Accent preset</Label><ToggleGroup value={appearance.accent} onValueChange={(value) => value && update("accent", value as Accent)} variant="outline"><ToggleGroupItem value="blue">Blue</ToggleGroupItem><ToggleGroupItem value="violet">Violet</ToggleGroupItem><ToggleGroupItem value="green">Green</ToggleGroupItem><ToggleGroupItem value="orange">Orange</ToggleGroupItem></ToggleGroup></div>
+    <div className="space-y-2"><Label>Accent preset</Label><ToggleGroup value={appearance.accent} onValueChange={(value) => value && update("accent", value as Accent)} variant="outline"><ToggleGroupItem value="default">Current</ToggleGroupItem><ToggleGroupItem value="blue">Blue</ToggleGroupItem><ToggleGroupItem value="violet">Violet</ToggleGroupItem><ToggleGroupItem value="green">Green</ToggleGroupItem><ToggleGroupItem value="orange">Orange</ToggleGroupItem></ToggleGroup></div>
     <div className="flex items-center justify-between gap-4"><div><Label>Reduce motion</Label><p className="text-sm text-muted-foreground">Reduce interface transitions and animations.</p></div><Switch checked={appearance.reducedMotion} onCheckedChange={(checked) => update("reducedMotion", checked)} /></div>
     <p className="text-xs text-muted-foreground">Current color mode: {theme}. Use General settings to switch light, dark, or system mode.</p>
   </CardContent></Card></section>;
