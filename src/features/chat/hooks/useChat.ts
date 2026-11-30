@@ -11,7 +11,6 @@ export function useChat(conversationId?: string) {
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
-  messagesRef.current = messages;
   useEffect(() => {
     let active = true;
     setReady(false);
