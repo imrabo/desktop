@@ -29,17 +29,26 @@ export async function listInstalledConnectors(): Promise<InstalledConnector[]> {
     const value = raw as Record<string, unknown>;
     // Migrate manifests installed by the previous catalog implementation.
     const manifest = connectorManifestSchema.parse((value.manifest ?? value));
+    const runtimeTools = Array.isArray(value.runtimeTools)
+      ? value.runtimeTools as InstalledConnector["runtimeTools"]
+      : [];
+    const enabled = typeof value.enabled === "boolean" ? value.enabled : false;
+    const connected = typeof value.connected === "boolean" ? value.connected : false;
+    const enabledToolNames = Array.isArray(value.enabledToolNames)
+      ? value.enabledToolNames.filter((name): name is string => typeof name === "string")
+      : connected && enabled ? runtimeTools.map((tool) => tool.name) : [];
     return {
       id: manifest.id,
       name: manifest.name,
       description: manifest.description ?? "",
       category: typeof value.category === "string" ? value.category : "Other",
       version: manifest.version ?? "1.0.0",
-      enabled: typeof value.enabled === "boolean" ? value.enabled : false,
-      connected: typeof value.connected === "boolean" ? value.connected : false,
+      enabled,
+      connected,
       installedAt: typeof value.installedAt === "string" ? value.installedAt : new Date().toISOString(),
       manifest,
-      runtimeTools: Array.isArray(value.runtimeTools) ? value.runtimeTools as InstalledConnector["runtimeTools"] : [],
+      runtimeTools,
+      enabledToolNames,
     };
   });
 }
@@ -51,7 +60,7 @@ export async function installConnector(manifestInput: ConnectorManifest, categor
   const item: InstalledConnector = {
     id: manifest.id, name: manifest.name, description: manifest.description ?? "",
     category, version: manifest.version ?? "1.0.0", enabled: false, connected: false,
-    installedAt: new Date().toISOString(), manifest, runtimeTools: [],
+    installedAt: new Date().toISOString(), manifest, runtimeTools: [], enabledToolNames: [],
   };
   await persistConnectors([...items.filter((entry) => entry.id !== item.id), item]);
   return item;
@@ -224,7 +233,7 @@ export async function connectConnector(id: string): Promise<InstalledConnector> 
     throw new Error(`Connector type "${type}" is not supported.`);
   }
 
-  const updated = { ...item, connected: true, enabled: true, runtimeTools };
+  const updated = { ...item, connected: true, enabled: true, runtimeTools, enabledToolNames: runtimeTools.map((tool) => tool.name) };
   await persistConnectors(items.map((entry) => entry.id === id ? updated : entry));
   return updated;
 }
@@ -239,10 +248,23 @@ export async function setConnectorEnabled(id: string, enabled: boolean): Promise
   return updated;
 }
 
+export async function setConnectorToolEnabled(connectorId: string, toolName: string, enabled: boolean): Promise<InstalledConnector> {
+  const items = await listInstalledConnectors();
+  const item = items.find((entry) => entry.id === connectorId);
+  if (!item || !item.connected) throw new Error("Connect the connector before changing its tools.");
+  if (!item.runtimeTools.some((tool) => tool.name === toolName)) throw new Error("Connector tool was not discovered.");
+  const enabledToolNames = enabled
+    ? [...new Set([...item.enabledToolNames, toolName])]
+    : item.enabledToolNames.filter((name) => name !== toolName);
+  const updated = { ...item, enabled: enabled ? true : item.enabled, enabledToolNames };
+  await persistConnectors(items.map((entry) => entry.id === connectorId ? updated : entry));
+  return updated;
+}
+
 export async function getConnectorToolDefinitions() {
   const items = await listInstalledConnectors();
   return items.filter((item) => item.enabled && item.connected).flatMap((item) =>
-    item.runtimeTools.map((tool) => ({
+    item.runtimeTools.filter((tool) => item.enabledToolNames.includes(tool.name)).map((tool) => ({
       type: "function" as const,
       function: {
         name: `${item.id}__${tool.name}`,
@@ -260,7 +282,10 @@ export async function executeConnectorTool(name: string, rawArguments: string): 
   const toolName = name.slice(separator + 2);
   const item = (await listInstalledConnectors()).find((entry) => entry.id === id);
   if (!item || !item.enabled || !item.connected) throw new Error("Connector is disabled or disconnected.");
-  const args = JSON.parse(rawArguments || "{}") as Record<string, unknown>;
+  if (!item.enabledToolNames.includes(toolName)) throw new Error("This connector tool is disabled.");
+  const parsed: unknown = JSON.parse(rawArguments || "{}");
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Connector arguments must be a JSON object.");
+  const args = parsed as Record<string, unknown>;
   const declared = item.runtimeTools.find((tool) => tool.name === toolName);
   if (!declared) throw new Error("Connector tool is not declared by the installed manifest.");
   validateInput(declared.inputSchema, args);
