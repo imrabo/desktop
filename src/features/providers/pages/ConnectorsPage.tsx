@@ -14,8 +14,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Link, useNavigate } from "react-router-dom";
-import { MoreHorizontal, PlusCircle, Eye, Crown } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { MoreHorizontal, Eye, Crown } from "lucide-react";
 
 export const ConnectorsPage: React.FC = () => {
   const { isLoading, data: connectorResponse, error } = useConnectorsQuery();
@@ -150,12 +150,6 @@ export const ConnectorsPage: React.FC = () => {
               Manage your connected tools, integrations, and resources.
             </p>
           </div>
-          <Link to="/connectors/create">
-            <Button className="h-10 rounded-xl px-4">
-              <PlusCircle className="mr-2 size-4" />
-              Add connector
-            </Button>
-          </Link>
         </header>
 
         <DataTable
