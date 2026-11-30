@@ -131,7 +131,7 @@ export default function AgentsPage() {
       builtinDependencies: editing?.builtinDependencies ?? [],
       memoryMode: editing?.memoryMode ?? "hybrid",
       maxIterations: editing?.maxIterations ?? 4,
-      maxDelegationDepth: editing?.maxDelegationDepth ?? 0,
+      maxDelegationDepth: editing?.maxDelegationDepth ?? 1,
       timeoutSeconds: editing?.timeoutSeconds ?? 120,
       version: editing?.version ?? "1.0.0",
       marketplaceManaged: editing?.marketplaceManaged ?? false,
