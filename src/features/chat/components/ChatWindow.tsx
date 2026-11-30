@@ -4,7 +4,6 @@ import { MessageList } from "./MessageList"
 import { ChatInput } from "./ChatInput"
 import { useChat } from "../hooks/useChat"
 import { useProviders } from "@/features/providers/hooks/useProviders"
-import { useConversationState } from "../hooks/useConversationState"
 import {
   Dialog,
   DialogContent,
@@ -30,7 +29,6 @@ export function ChatWindow() {
   const { messages, isSending, error, send, stop, retry, ready } =
     useChat(conversationId)
   const { activeProvider } = useProviders()
-  const { conversations } = useConversationState()
   const [sourceMessage, setSourceMessage] = useState<ChatMessage | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
