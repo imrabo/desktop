@@ -6,7 +6,6 @@ import ChatPage from "./features/chat/pages/ChatPage";
 import AgentsPage from "./features/agents/pages/AgentsPage";
 import ProvidersPage from "./features/providers/pages/ProvidersPage";
 import ConnectorsPage from "./features/providers/pages/ConnectorsPage";
-import CreateConnectorPage from "./features/providers/pages/CreateConnectorPage";
 import McpPage from "./features/mcp/pages/McpPage";
 import MemoryPage from "./features/memory/pages/MemoryPage";
 import SettingsPage from "./features/settings/pages/SettingsPage";
@@ -32,7 +31,6 @@ export const router = createBrowserRouter([
       { path: "/agents", element: <AgentsPage /> },
       { path: "/providers", element: <ProvidersPage /> },
       { path: "/connectors", element: <ConnectorsPage /> },
-      { path: "/connectors/create", element: <CreateConnectorPage /> },
       { path: "/mcp", element: <McpPage /> },
       { path: "/memory", element: <MemoryPage /> },
       { path: "/projects", element: <ProjectsPage /> },
