@@ -1,22 +1,22 @@
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Folder, FileText, Save, RefreshCw, ShieldCheck, Wrench, Search, Power } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Folder, FileText, Save, RefreshCw, ShieldCheck, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
-import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, type WorkspaceEntry } from "@/core/storage/tauri-filesystem";
 import { isTauri } from "@tauri-apps/api/core";
+import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, type WorkspaceEntry } from "@/core/storage/tauri-filesystem";
 import { useBuiltinTools, useSetBuiltinToolEnabled } from "../hooks/useBuiltinTools";
+import { ToolCard, ToolDetailsDialog } from "../components";
 import type { BuiltinToolDefinition } from "../types/tool.types";
 
 export default function ToolsPage() {
   const native = isTauri();
-  const queryClient = useQueryClient();
   const { data: tools = [], isLoading: toolsLoading, error: toolsError } = useBuiltinTools();
   const setEnabled = useSetBuiltinToolEnabled();
   const [search, setSearch] = useState("");
+  const [selectedTool, setSelectedTool] = useState<BuiltinToolDefinition | null>(null);
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
   const [directory, setDirectory] = useState("");
   const [path, setPath] = useState("");
@@ -27,6 +27,8 @@ export default function ToolsPage() {
   const filtered = useMemo(() => tools.filter((tool) =>
     [tool.name, tool.description, tool.category].some((value) => value.toLowerCase().includes(search.toLowerCase()))
   ), [tools, search]);
+
+  const selectedToolState = tools.find((tool) => tool.id === selectedTool?.id) ?? selectedTool;
 
   async function refresh(target = directory) {
     if (!native) {
@@ -44,6 +46,8 @@ export default function ToolsPage() {
       setBusy(false);
     }
   }
+
+  useEffect(() => { void refresh(""); }, []);
 
   async function openFile(file: WorkspaceEntry) {
     if (file.is_directory) return refresh(file.path);
@@ -78,9 +82,7 @@ export default function ToolsPage() {
       <div className="mx-auto max-w-6xl space-y-6 p-6 md:p-8">
         <header>
           <h1 className="text-2xl font-semibold tracking-tight">Tools</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage built-in tools available to ImRabo and its agents.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">Manage built-in tools available to ImRabo and its agents.</p>
         </header>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -88,46 +90,37 @@ export default function ToolsPage() {
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tools..." className="pl-9" />
           </div>
-          <p className="text-sm text-muted-foreground">
-            {tools.filter((tool) => tool.enabled).length} of {tools.length} enabled
-          </p>
+          <p className="text-sm text-muted-foreground">{tools.filter((tool) => tool.enabled).length} of {tools.length} enabled</p>
         </div>
 
         {toolsError && <p role="alert" className="text-sm text-destructive">{toolsError instanceof Error ? toolsError.message : "Unable to load tools."}</p>}
+        {setEnabled.error && <p role="alert" className="text-sm text-destructive">{setEnabled.error instanceof Error ? setEnabled.error.message : "Unable to update tool."}</p>}
 
         {toolsLoading ? (
           <p className="py-8 text-center text-sm text-muted-foreground">Loading tools...</p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((tool) => (
-              <Card key={tool.id} className="flex min-w-0 flex-col">
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <CardTitle className="flex items-center gap-2 text-base">
-                        <Wrench className="size-4 shrink-0" />
-                        <span className="truncate">{tool.name}</span>
-                      </CardTitle>
-                      <CardDescription>{tool.category} · {tool.permission}</CardDescription>
-                    </div>
-                    <Switch
-                      checked={tool.enabled}
-                      disabled={setEnabled.isPending || !tool.available}
-                      onCheckedChange={(enabled) => setEnabled.mutate({ id: tool.id, enabled })}
-                      aria-label={`Enable ${tool.name}`}
-                    />
-                  </div>
-                </CardHeader>
-                <CardContent className="mt-auto space-y-2">
-                  <p className="text-sm text-muted-foreground">{tool.description}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {tool.available ? (tool.enabled ? "Enabled for AI tool selection" : "Disabled") : tool.availabilityReason}
-                  </p>
-                </CardContent>
-              </Card>
+              <ToolCard
+                key={tool.id}
+                tool={tool}
+                pending={setEnabled.isPending}
+                onToggle={(enabled) => setEnabled.mutate({ id: tool.id, enabled })}
+                onSelect={() => setSelectedTool(tool)}
+              />
             ))}
           </div>
         )}
+
+        <ToolDetailsDialog
+          tool={selectedToolState ?? null}
+          open={!!selectedTool}
+          pending={setEnabled.isPending}
+          onOpenChange={(open) => { if (!open) setSelectedTool(null); }}
+          onToggle={(enabled) => {
+            if (selectedToolState) setEnabled.mutate({ id: selectedToolState.id, enabled });
+          }}
+        />
 
         <Card>
           <CardHeader>
@@ -162,8 +155,8 @@ export default function ToolsPage() {
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" />Execution permissions</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <p><Power className="mr-2 inline size-4" />Disabled tools are excluded from AI function definitions and cannot be dispatched by the desktop runtime.</p>
-            <p>Shell execution and unrestricted network access remain unavailable until a separate permission-controlled runtime bridge is implemented. UI enablement cannot override runtime security checks.</p>
+            <p>Disabled tools are excluded from model function definitions and cannot be dispatched by the desktop runtime.</p>
+            <p>Shell execution and unrestricted network access remain unavailable until a separate permission-controlled local-agent bridge is implemented. UI enablement cannot override runtime security checks.</p>
             {status && <p role="status" className="text-foreground">{status}</p>}
           </CardContent>
         </Card>
