@@ -23,35 +23,46 @@ const ThemeProviderContext = createContext<ThemeProviderState>({
   setTheme: () => null,
 });
 
+function getStoredTheme(defaultTheme: Theme): Theme {
+  try {
+    const stored = localStorage.getItem("imrabo-theme");
+    return stored === "light" || stored === "dark" || stored === "system"
+      ? stored
+      : defaultTheme;
+  } catch {
+    return defaultTheme;
+  }
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = "system",
 }: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    return (
-      (localStorage.getItem("imrabo-theme") as Theme) ??
-      defaultTheme
-    );
-  });
+  const [theme, setTheme] = useState<Theme>(() => getStoredTheme(defaultTheme));
 
   useEffect(() => {
     const root = window.document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
 
-    root.classList.remove("light", "dark");
+    const applyTheme = () => {
+      const resolved = theme === "system" ? (media.matches ? "dark" : "light") : theme;
+      root.classList.remove("light", "dark");
+      root.classList.add(resolved);
+      root.style.colorScheme = resolved;
+    };
 
+    applyTheme();
     if (theme === "system") {
-      const systemTheme = window.matchMedia(
-        "(prefers-color-scheme: dark)",
-      ).matches
-        ? "dark"
-        : "light";
-
-      root.classList.add(systemTheme);
-    } else {
-      root.classList.add(theme);
+      media.addEventListener("change", applyTheme);
     }
 
-    localStorage.setItem("imrabo-theme", theme);
+    try {
+      localStorage.setItem("imrabo-theme", theme);
+    } catch {
+      // The selected theme still applies when storage is unavailable.
+    }
+
+    return () => media.removeEventListener("change", applyTheme);
   }, [theme]);
 
   return (
