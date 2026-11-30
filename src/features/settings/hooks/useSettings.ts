@@ -1,18 +1,27 @@
-import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSettings, updateSettings } from "../services/settingsService";
 import type { Settings } from "../types/settings.types";
 
+const QUERY_KEY = ["settings"];
+
 export function useSettings() {
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: QUERY_KEY, queryFn: getSettings });
 
-  useEffect(() => {
-    getSettings().then(setSettings);
-  }, []);
+  const mutation = useMutation({
+    mutationFn: (patch: Partial<Settings>) => updateSettings(patch),
+    onSuccess: async (settings) => {
+      client.setQueryData(QUERY_KEY, settings);
+      await client.invalidateQueries({ queryKey: QUERY_KEY });
+    },
+  });
 
-  async function update(patch: Partial<Settings>) {
-    const next = await updateSettings(patch);
-    setSettings(next);
-  }
-
-  return { settings, update };
+  return {
+    settings: query.data ?? null,
+    isLoading: query.isLoading,
+    error: query.error,
+    update: (patch: Partial<Settings>) => mutation.mutateAsync(patch),
+    isSaving: mutation.isPending,
+    saveError: mutation.error,
+  };
 }

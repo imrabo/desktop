@@ -77,7 +77,7 @@ export async function deleteProvider(id: string): Promise<void> {
   window.dispatchEvent(new Event("imrabo:providers-changed"));
 }
 export async function fetchProviderModels(provider: Provider): Promise<string[]> {
-  const apiKey = await getSecret(provider.id);
+  const apiKey = provider.apiKey || await getSecret(provider.id);
   const response = await fetch(`${provider.baseUrl.replace(/\/$/, "")}/models`, {
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
   });

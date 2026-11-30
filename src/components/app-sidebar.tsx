@@ -5,6 +5,8 @@ import {
   Folder,
   FolderKanban,
   Layers3,
+  Bot,
+  Cpu,
   MessageSquare,
   Plus,
   Plug,
@@ -34,10 +36,12 @@ import { useConversationState } from "@/features/chat/hooks/useConversationState
 
 const navigation = [
   { title: "New Chat", url: "/chat", icon: MessageSquare },
+  { title: "Models", url: "/models", icon: Cpu },
+  { title: "Agents", url: "/agents", icon: Bot },
+  { title: "Sub-agents", url: "/sub-agents", icon: Layers3 },
   { title: "Connectors", url: "/connectors", icon: Plug },
-  { title: "Sub-agents", url: "/agents", icon: Layers3 },
-  { title: "Projects", url: "/projects", icon: Folder },
   { title: "Tools", url: "/tools", icon: Wrench },
+  { title: "Projects", url: "/projects", icon: Folder },
 ]
 
 const INITIAL_VISIBLE_COUNT = 5

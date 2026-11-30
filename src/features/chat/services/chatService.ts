@@ -1,5 +1,7 @@
-import { getActiveProviderId, listProviders } from "@/features/providers/services/providerService";
+import { getSettings } from "@/features/settings/services/settingsService";
+import { resolveModelProfile } from "@/features/models/services/modelService";
 import { executeEnabledToolCall, getEnabledToolDefinitions } from "@/features/tools/services/toolRegistry";
+import type { ModelProfile } from "@/features/models/types/model.types";
 import type { ChatMessage } from "../types/chat.types";
 
 export interface SendMessageInput {
@@ -9,76 +11,109 @@ export interface SendMessageInput {
   onUsage?: (usage: { promptTokens?: number; completionTokens?: number }) => void;
   toolAllowlist?: string[];
   allowAgentDelegation?: boolean;
+  modelProfileId?: string;
+  useGlobalSystemPrompt?: boolean;
   maxToolRounds?: number;
   maxToolCalls?: number;
 }
 
+type FunctionCall = {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+};
 type ApiMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content: string | null;
   tool_call_id?: string;
-  tool_calls?: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }>;
+  tool_calls?: FunctionCall[];
 };
 type ToolCallDelta = { index: number; id?: string; function?: { name?: string; arguments?: string } };
 type StreamResult = {
   content: string;
-  toolCalls: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }>;
+  toolCalls: FunctionCall[];
   usage: { promptTokens?: number; completionTokens?: number };
 };
-
-async function getActiveProvider() {
-  const [providers, activeId] = await Promise.all([listProviders(), getActiveProviderId()]);
-  const provider = providers.find((item) => item.id === activeId) ?? providers.find((item) => item.configured) ?? providers[0];
-  if (!provider) throw new Error("No AI provider configured.");
-  if (!provider.baseUrl) throw new Error("Provider base URL is missing.");
-  if (!provider.model) throw new Error(`Select a model for ${provider.name} in Providers.`);
-  return provider;
-}
-
-function toApiMessages(history: ChatMessage[]): ApiMessage[] {
-  return history.map(({ role, content }) => ({ role, content }));
-}
-
-async function streamCompletion(options: {
+type CompletionOptions = {
   endpoint: string;
   headers: Record<string, string>;
   model: string;
   messages: ApiMessage[];
   signal?: AbortSignal;
   tools?: Awaited<ReturnType<typeof getEnabledToolDefinitions>>;
+  toolChoice?: "auto" | "none";
+  profile: ModelProfile | null;
   onToken?: (token: string) => void;
   onUsage?: SendMessageInput["onUsage"];
-}): Promise<StreamResult> {
+};
+
+function getCompletionBody(options: CompletionOptions): Record<string, unknown> {
+  const profile = options.profile;
   const body: Record<string, unknown> = {
     model: options.model,
     messages: options.messages,
-    stream: true,
-    stream_options: { include_usage: true },
+    stream: profile?.streaming ?? true,
   };
-  if (options.tools?.length) {
-    body.tools = options.tools;
-    body.tool_choice = "auto";
+  if (profile) {
+    body.max_tokens = profile.maxOutputTokens;
+    body.temperature = profile.temperature;
+    body.top_p = profile.topP;
+    body.frequency_penalty = profile.frequencyPenalty;
+    body.presence_penalty = profile.presencePenalty;
+    if (profile.seed !== undefined && profile.seed !== null) body.seed = profile.seed;
+    if (profile.stopSequences.length) body.stop = profile.stopSequences;
   }
+  if (profile?.streaming !== false) body.stream_options = { include_usage: true };
+  if (options.tools?.length) body.tools = options.tools;
+  if (options.toolChoice) body.tool_choice = options.toolChoice;
+  else if (options.tools?.length) body.tool_choice = "auto";
+  return body;
+}
 
-  let response = await fetch(options.endpoint, {
+function parseToolCalls(raw: unknown): FunctionCall[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item, index) => {
+    if (!item || typeof item !== "object") return [];
+    const call = item as Record<string, unknown>;
+    const fn = call.function && typeof call.function === "object"
+      ? call.function as Record<string, unknown>
+      : {};
+    const name = typeof fn.name === "string" ? fn.name : "";
+    if (!name) return [];
+    return [{
+      id: typeof call.id === "string" ? call.id : `tool-call-${index}`,
+      type: "function" as const,
+      function: {
+        name,
+        arguments: typeof fn.arguments === "string" ? fn.arguments : "{}",
+      },
+    }];
+  });
+}
+
+async function streamCompletion(options: CompletionOptions): Promise<StreamResult> {
+  const body = getCompletionBody(options);
+  const send = async (requestBody: Record<string, unknown>) => fetch(options.endpoint, {
     method: "POST",
     headers: options.headers,
     signal: options.signal,
-    body: JSON.stringify(body),
+    body: JSON.stringify(requestBody),
   });
 
+  let response = await send(body);
   if (!response.ok) {
     const errorBody = await response.text().catch(() => "");
-    if (/stream_options|unknown parameter|unsupported parameter/i.test(errorBody)) {
-      const compatibleBody = { ...body };
+    const compatibleBody = { ...body };
+    let retry = false;
+    if ("stream_options" in compatibleBody && /stream_options|unknown parameter|unsupported parameter/i.test(errorBody)) {
       delete compatibleBody.stream_options;
-      response = await fetch(options.endpoint, {
-        method: "POST",
-        headers: options.headers,
-        signal: options.signal,
-        body: JSON.stringify(compatibleBody),
-      });
-    } else {
+      retry = true;
+    }
+    if (retry) response = await send(compatibleBody);
+    else {
+      if (options.tools?.length && /tool|function|unsupported|not support|unknown parameter/i.test(errorBody)) {
+        throw new Error("The selected model/provider rejected tool calling. Disable tool calling for this model or choose a compatible model.");
+      }
       throw new Error(`AI provider request failed (${response.status})${errorBody ? `: ${errorBody.slice(0, 500)}` : ""}`);
     }
   }
@@ -86,12 +121,28 @@ async function streamCompletion(options: {
   if (!response.ok) {
     const errorBody = await response.text().catch(() => "");
     if (options.tools?.length && /tool|function|unsupported|not support|unknown parameter/i.test(errorBody)) {
-      throw new Error("The selected model/provider rejected tool calling. Choose a tool-calling model or disable unsupported tools. Provider response: " + errorBody.slice(0, 350));
+      throw new Error("The selected model/provider rejected tool calling. Disable tool calling for this model or choose a compatible model.");
     }
     throw new Error(`AI provider request failed (${response.status})${errorBody ? `: ${errorBody.slice(0, 500)}` : ""}`);
   }
-  if (!response.body) throw new Error("The provider returned no response stream.");
 
+  if (body.stream === false) {
+    const data = await response.json() as {
+      choices?: Array<{ message?: { content?: string | null; tool_calls?: unknown } }>;
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
+    };
+    const message = data.choices?.[0]?.message;
+    const content = message?.content ?? "";
+    if (content) options.onToken?.(content);
+    const usage = {
+      promptTokens: data.usage?.prompt_tokens,
+      completionTokens: data.usage?.completion_tokens,
+    };
+    options.onUsage?.(usage);
+    return { content, toolCalls: parseToolCalls(message?.tool_calls), usage };
+  }
+
+  if (!response.body) throw new Error("The provider returned no response stream.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -103,34 +154,26 @@ async function streamCompletion(options: {
     buffer += chunk.replace(/\r\n/g, "\n");
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
-
     for (const line of lines) {
       const trimmed = line.trim();
       if (!trimmed.startsWith("data:")) continue;
       const data = trimmed.slice(5).trim();
       if (!data || data === "[DONE]") continue;
-
       let json: {
-        choices?: Array<{
-          delta?: { content?: string | null; tool_calls?: ToolCallDelta[] };
-          message?: { content?: string | null; tool_calls?: ToolCallDelta[] };
-        }>;
+        choices?: Array<{ delta?: { content?: string | null; tool_calls?: ToolCallDelta[] } }>;
         usage?: { prompt_tokens?: number; completion_tokens?: number };
       };
       try { json = JSON.parse(data); } catch { continue; }
-
       if (json.usage) {
         usage = { promptTokens: json.usage.prompt_tokens, completionTokens: json.usage.completion_tokens };
         options.onUsage?.(usage);
       }
-
       const choice = json.choices?.[0];
       const token = choice?.delta?.content ?? "";
       if (token) {
         content += token;
         options.onToken?.(token);
       }
-
       for (const delta of choice?.delta?.tool_calls ?? []) {
         const current = calls.get(delta.index) ?? { id: "", name: "", arguments: "" };
         if (delta.id) current.id += delta.id;
@@ -154,40 +197,73 @@ async function streamCompletion(options: {
   }
 
   const toolCalls = [...calls.entries()]
-    .sort(([a], [b]) => a - b)
+    .sort(([left], [right]) => left - right)
     .map(([index, call]) => ({
       id: call.id || `tool-call-${index}`,
       type: "function" as const,
       function: { name: call.name, arguments: call.arguments || "{}" },
     }))
     .filter((call) => call.function.name);
-
   return { content, toolCalls, usage };
 }
 
+function buildApiMessages(history: ChatMessage[], globalPrompt: string, profilePrompt: string): ApiMessage[] {
+  const systemMessages = history.filter((message) => message.role === "system").map((message) => message.content.trim()).filter(Boolean);
+  const userMessages = history.filter((message) => message.role !== "system");
+  const systemPrompt = [globalPrompt.trim(), profilePrompt.trim(), ...systemMessages].filter(Boolean).join("\n\n");
+  return [
+    ...(systemPrompt ? [{ role: "system" as const, content: systemPrompt }] : []),
+    ...userMessages.map(({ role, content }) => ({ role, content })),
+  ];
+}
+
 export async function sendMessage(input: SendMessageInput): Promise<ChatMessage> {
-  const provider = await getActiveProvider();
+  const [settings, resolved] = await Promise.all([
+    getSettings(),
+    resolveModelProfile(input.modelProfileId),
+  ]);
+  const { provider, profile } = resolved;
   const endpoint = `${provider.baseUrl.replace(/\/$/, "")}/chat/completions`;
   const headers = {
     "Content-Type": "application/json",
     ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {}),
   };
-  const apiMessages = toApiMessages(input.history);
-  const availableTools = await getEnabledToolDefinitions(input.toolAllowlist, { allowAgentDelegation: input.allowAgentDelegation });
+  const apiMessages = buildApiMessages(
+    input.history,
+    settings.systemPromptEnabled && (input.useGlobalSystemPrompt ?? true) ? settings.systemPrompt : "",
+    profile?.systemPromptOverride ?? "",
+  );
+
+  const canCallTools = settings.toolCallingEnabled && (profile?.toolCalling ?? true);
+  const availableTools = canCallTools
+    ? await getEnabledToolDefinitions(input.toolAllowlist, { allowAgentDelegation: input.allowAgentDelegation })
+    : [];
+  const maxToolRounds = canCallTools
+    ? Math.min(settings.toolCallingMaxRounds, Math.max(input.maxToolRounds ?? settings.toolCallingMaxRounds, 1))
+    : 0;
+  const maxToolCalls = Math.min(settings.toolCallingMaxCalls, Math.max(input.maxToolCalls ?? settings.toolCallingMaxCalls, 1));
+  let totalToolCalls = 0;
   let latestUsage: StreamResult["usage"] = {};
   let accumulatedContent = "";
-  const maxToolRounds = Math.min(Math.max(input.maxToolRounds ?? 4, 1), 8);
-  const maxToolCalls = Math.min(Math.max(input.maxToolCalls ?? 8, 1), 16);
-  let totalToolCalls = 0;
 
   for (let round = 0; round <= maxToolRounds; round += 1) {
+    const finalTurn = round === maxToolRounds;
+    const messages = finalTurn && maxToolRounds > 0
+      ? [...apiMessages, {
+          role: "system" as const,
+          content: "Do not request or execute any more tools. Give the user the best final answer using the conversation and tool results already available. State any remaining uncertainty clearly.",
+        }]
+      : apiMessages;
+
     const result = await streamCompletion({
       endpoint,
       headers,
       model: provider.model,
-      messages: apiMessages,
+      messages,
       signal: input.signal,
+      profile,
       tools: availableTools,
+      toolChoice: finalTurn && maxToolRounds > 0 && availableTools.length ? "none" : undefined,
       onToken: (token) => {
         accumulatedContent += token;
         input.onToken?.(token);
@@ -199,9 +275,7 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
     });
 
     if (result.toolCalls.length === 0) break;
-    if (round === maxToolRounds) throw new Error("Tool-calling round limit reached. Ask the model to finish with the results it has.");
-    totalToolCalls += result.toolCalls.length;
-    if (totalToolCalls > maxToolCalls) throw new Error("The model requested too many tool executions in one message.");
+    if (finalTurn) break;
 
     apiMessages.push({
       role: "assistant",
@@ -209,18 +283,25 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
       tool_calls: result.toolCalls,
     });
 
+    let remainingCalls = Math.max(0, maxToolCalls - totalToolCalls);
     for (const call of result.toolCalls) {
       if (input.signal?.aborted) throw new DOMException("Tool execution cancelled.", "AbortError");
       let toolContent: string;
-      try {
-        toolContent = await executeEnabledToolCall(call.function.name, call.function.arguments, {
-          allowlist: input.toolAllowlist,
-          allowAgentDelegation: input.allowAgentDelegation,
-        });
-      } catch (error) {
-        toolContent = JSON.stringify({
-          error: error instanceof Error ? error.message : "Tool execution failed.",
-        });
+      if (remainingCalls <= 0) {
+        toolContent = JSON.stringify({ error: "This response reached its configured tool execution budget. Continue with the results already returned." });
+      } else {
+        remainingCalls -= 1;
+        totalToolCalls += 1;
+        try {
+          toolContent = await executeEnabledToolCall(call.function.name, call.function.arguments, {
+            allowlist: input.toolAllowlist,
+            allowAgentDelegation: input.allowAgentDelegation,
+          });
+        } catch (error) {
+          toolContent = JSON.stringify({
+            error: error instanceof Error ? error.message : "Tool execution failed.",
+          });
+        }
       }
       apiMessages.push({
         role: "tool",
@@ -230,11 +311,13 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
     }
   }
 
-  if (!accumulatedContent.trim()) throw new Error("The provider completed without an assistant response.");
+  const finalContent = accumulatedContent.trim()
+    ? accumulatedContent
+    : "I couldn't produce a final response from the available tool results. Please review the results and retry with a narrower task.";
   return {
     id: crypto.randomUUID(),
     role: "assistant",
-    content: accumulatedContent,
+    content: finalContent,
     createdAt: new Date().toISOString(),
     metrics: {
       promptTokens: latestUsage.promptTokens,
