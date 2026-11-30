@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { sendMessage } from "../services/chatService";
 import type { ChatMessage } from "../types/chat.types";
 import { createConversation, loadConversationState, saveConversationState, titleFromMessages } from "../services/conversationStore";
-
 export function useChat(conversationId?: string) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [activeConversationId, setActiveConversationId] = useState(conversationId ?? "");
@@ -17,10 +16,7 @@ export function useChat(conversationId?: string) {
     loadConversationState().then(async (state) => {
       if (!active) return;
       let conversation = conversationId ? state.conversations.find((item) => item.id === conversationId) : state.conversations.find((item) => item.messages.length > 0);
-      if (!conversation) {
-        conversation = createConversation();
-        await saveConversationState({ ...state, conversations: [conversation, ...state.conversations] });
-      }
+      if (!conversation) { conversation = createConversation(); await saveConversationState({ ...state, conversations: [conversation, ...state.conversations] }); }
       setActiveConversationId(conversation.id);
       setMessages(conversation.messages);
       messagesRef.current = conversation.messages;
@@ -59,12 +55,11 @@ export function useChat(conversationId?: string) {
         onToken: (token) => {
           if (firstTokenAt === null) firstTokenAt = performance.now();
           outputCharacters += token.length;
-          setMessages((current) => {
-            const last = current[current.length - 1];
-            const updated = last?.role === "assistant" ? [...current.slice(0, -1), { ...last, content: last.content + token }] : [...current, { id: crypto.randomUUID(), role: "assistant", content: token, createdAt: new Date().toISOString() }];
-            messagesRef.current = updated;
-            return updated;
-          });
+          const current = messagesRef.current;
+          const last = current[current.length - 1];
+          const updated = last?.role === "assistant" ? [...current.slice(0, -1), { ...last, content: last.content + token }] : [...current, { id: crypto.randomUUID(), role: "assistant" as const, content: token, createdAt: new Date().toISOString() }];
+          messagesRef.current = updated;
+          setMessages(updated);
         },
       });
       const durationMs = Math.max(1, Math.round(performance.now() - (firstTokenAt ?? startedAt)));
@@ -72,7 +67,8 @@ export function useChat(conversationId?: string) {
       const estimatedPromptTokens = Math.max(1, Math.ceil(nextMessages.reduce((total, item) => total + item.content.length, 0) / 4));
       const completionTokens = response.metrics?.completionTokens ?? reportedUsage.completionTokens ?? estimatedCompletionTokens;
       const promptTokens = response.metrics?.promptTokens ?? reportedUsage.promptTokens ?? estimatedPromptTokens;
-      const finalResponse: ChatMessage = { ...response, metrics: { promptTokens, completionTokens, tokensPerSecond: Math.round((completionTokens / (durationMs / 1000)) * 10) / 10, durationMs, estimated: !response.metrics?.completionTokens && !reportedUsage.completionTokens } };
+      const estimated = (!response.metrics?.completionTokens && !reportedUsage.completionTokens) || (!response.metrics?.promptTokens && !reportedUsage.promptTokens);
+      const finalResponse: ChatMessage = { ...response, metrics: { promptTokens, completionTokens, tokensPerSecond: Math.round((completionTokens / (durationMs / 1000)) * 10) / 10, durationMs, estimated } };
       const updated = [...nextMessages, finalResponse];
       setMessages(updated);
       messagesRef.current = updated;
