@@ -14,7 +14,7 @@ export function CatalogPanel({ kind }: { kind: CatalogKind }) {
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [credentialSaved, setCredentialSaved] = useState<Record<string, boolean>>({});
   const {
-    catalog, installed, connectorConfig, install, uninstall, connect, toggle, saveCredential,
+    catalog, installed, connectorConfig, install, uninstall, connect, toggle, toggleTool, saveCredential,
   } = useCatalog(kind);
 
   const entries = useMemo(
@@ -136,6 +136,40 @@ export function CatalogPanel({ kind }: { kind: CatalogKind }) {
                       <Plug className="mr-2 size-4" />
                       {connect.isPending ? "Connecting..." : installedConnector.connected ? "Reconnect and refresh tools" : "Connect"}
                     </Button>
+
+                    {installedConnector.runtimeTools.length > 0 && (
+                      <div className="space-y-2 border-t pt-3">
+                        <div>
+                          <p className="text-xs font-medium">Available connector tools</p>
+                          <p className="text-xs text-muted-foreground">
+                            Select the individual functions that ImRabo may call.
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          {installedConnector.runtimeTools.map((tool) => (
+                            <div key={tool.name} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted/40">
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-medium">{tool.name}</p>
+                                <p className="line-clamp-2 text-[11px] text-muted-foreground">{tool.description}</p>
+                              </div>
+                              <Switch
+                                checked={installedConnector.enabledToolNames.includes(tool.name)}
+                                disabled={!installedConnector.connected || toggleTool.isPending}
+                                onCheckedChange={(enabled) => toggleTool.mutate({
+                                  connectorId: entry.id,
+                                  toolName: tool.name,
+                                  enabled,
+                                })}
+                                aria-label={`Enable ${entry.name} ${tool.name}`}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        {!installedConnector.enabled && (
+                          <p className="text-xs text-muted-foreground">The connector is globally disabled. Turn on the connector above to expose selected tools to AI.</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -171,6 +205,7 @@ export function CatalogPanel({ kind }: { kind: CatalogKind }) {
       {uninstall.error instanceof Error && <p role="alert" className="text-sm text-destructive">{uninstall.error.message}</p>}
       {connect.error instanceof Error && <p role="alert" className="text-sm text-destructive">{connect.error.message}</p>}
       {toggle.error instanceof Error && <p role="alert" className="text-sm text-destructive">{toggle.error.message}</p>}
+      {toggleTool.error instanceof Error && <p role="alert" className="text-sm text-destructive">{toggleTool.error.message}</p>}
       {saveCredential.error instanceof Error && <p role="alert" className="text-sm text-destructive">{saveCredential.error.message}</p>}
 
       <p className="text-xs text-muted-foreground">
