@@ -1,3 +1,8 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { readJson, writeJson } from "@/core/storage/json-store";
+import { connectorManifestSchema } from "../schemas/catalog.schema";
+import type { ConnectorManifest, InstalledConnector } from "../types/catalog.types";
+
 const KEY = "catalog-connectors";
 
 export function getConnectorSecretRef(manifest: ConnectorManifest): string {
