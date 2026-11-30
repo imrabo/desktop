@@ -1,9 +1,11 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { z } from "zod";
 
 import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile } from "@/core/storage/tauri-filesystem";
 import { readJson, writeJson } from "@/core/storage/json-store";
 import {
+  emptyInputSchema,
+  formatJsonInputSchema,
+  textStatisticsInputSchema,
   calculatorInputSchema,
   readFileInputSchema,
   writeFileInputSchema,
@@ -322,11 +324,11 @@ export async function executeBuiltinTool(
       return { result: safeCalculate(args.expression) };
     }
     case "format_json": {
-      const args = z.object({ json: z.string().min(1).max(100_000) }).strict().parse(rawArguments);
+      const args = formatJsonInputSchema.parse(rawArguments);
       return { json: JSON.stringify(JSON.parse(args.json), null, 2) };
     }
     case "text_statistics": {
-      const args = z.object({ text: z.string().max(100_000) }).strict().parse(rawArguments);
+      const args = textStatisticsInputSchema.parse(rawArguments);
       const words = args.text.trim() ? args.text.trim().split(/\s+/).length : 0;
       return {
         characters: args.text.length,
@@ -335,7 +337,7 @@ export async function executeBuiltinTool(
       };
     }
     case "get_current_datetime": {
-      const args = z.object({}).strict().parse(rawArguments);
+      emptyInputSchema.parse(rawArguments);
       return {
         iso: new Date().toISOString(),
         local: new Date().toString(),
@@ -364,7 +366,7 @@ export async function executeBuiltinTool(
       return { matches: await searchWorkspace(args.query, args.path, args.maxResults) };
     }
     case "list_agents": {
-      z.object({}).strict().parse(rawArguments);
+      emptyInputSchema.parse(rawArguments);
       const { listAgents } = await import("@/features/agents/services/agentService");
       const agents = await listAgents();
       return {
