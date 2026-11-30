@@ -1,5 +1,14 @@
 export { default as ToolsPage } from "./pages/ToolsPage";
 export { useBuiltinTools, useSetBuiltinToolEnabled } from "./hooks/useBuiltinTools";
-export { listBuiltinTools, getEnabledToolDefinitions, executeBuiltinTool, executeEnabledToolCall } from "./services/toolRegistry";
-export * from "./types/tool.types";
-export * from "./schemas/tool.schema";
+export { useTools, useSetToolEnabled } from "./hooks/useTools";
+export {
+  listBuiltinTools,
+  setBuiltinToolEnabled,
+  listAllTools,
+  setToolEnabled,
+  getEnabledToolDefinitions,
+  executeBuiltinTool,
+  executeEnabledToolCall,
+} from "./services/toolRegistry";
+export * from "./types";
+export * from "./schemas";
