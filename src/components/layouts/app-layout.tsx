@@ -49,9 +49,7 @@ export default function AppLayout() {
       <AppSidebar />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <header className="flex h-[72px] shrink-0 items-center gap-3 border-b border-border/80 px-4 md:px-7">
-          <div className="md:hidden">
-            <SidebarTrigger className="size-9 rounded-xl" />
-          </div>
+          <SidebarTrigger className="size-9 shrink-0 rounded-xl" />
           <Button
             variant="outline"
             className="mx-auto flex h-11 w-full max-w-[600px] items-center justify-between rounded-2xl border-border/80 bg-card/80 px-4 text-sm font-normal text-muted-foreground shadow-[0_8px_28px_rgba(34,91,180,0.08)] backdrop-blur-xl hover:border-primary/40 hover:bg-card"
