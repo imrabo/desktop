@@ -73,7 +73,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
     signal,
     onToken: input.onToken,
     toolAllowlist,
-    allowAgentDelegation: input.allowAgentDelegation ?? true,
+    allowAgentDelegation: input.allowAgentDelegation ?? (agent.maxDelegationDepth ?? 1) > 0,
     maxToolRounds: agent.maxIterations ?? 4,
     maxToolCalls: Math.min((agent.maxIterations ?? 4) * 2, 16),
   });
