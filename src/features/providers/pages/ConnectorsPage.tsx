@@ -6,7 +6,6 @@ import {
 } from "../hooks/useConnector";
 import type { Connector } from "../types/connector.types";
 import { DataTable } from "@/components/tables/DataTable";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
