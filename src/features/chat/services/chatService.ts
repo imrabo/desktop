@@ -70,7 +70,8 @@ async function streamCompletion(options: {
   if (!response.ok) {
     const errorBody = await response.text().catch(() => "");
     if (/stream_options|unknown parameter|unsupported parameter/i.test(errorBody)) {
-      const { stream_options: _ignored, ...compatibleBody } = body;
+      const compatibleBody = { ...body };
+      delete compatibleBody.stream_options;
       response = await fetch(options.endpoint, {
         method: "POST",
         headers: options.headers,
