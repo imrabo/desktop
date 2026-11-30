@@ -16,6 +16,7 @@ export interface ConversationState {
 }
 
 const EMPTY_STATE: ConversationState = { conversations: [], projects: [] };
+let legacyMigration: Promise<ConversationState> | null = null;
 
 function makeTitle(content: string): string {
   const normalized = content.replace(/\s+/g, " ").trim();
@@ -25,22 +26,31 @@ function makeTitle(content: string): string {
 export async function loadConversationState(): Promise<ConversationState> {
   const state = await readJson<ConversationState>(STORAGE_KEY, EMPTY_STATE);
   if (state.conversations.length) return state;
+  if (legacyMigration) return legacyMigration;
+
   try {
     const legacy = localStorage.getItem(LEGACY_KEY);
     const messages = legacy ? (JSON.parse(legacy) as ChatMessage[]) : [];
     if (!messages.length) return state;
-    const migrated: ChatConversation = {
-      id: crypto.randomUUID(),
-      title: makeTitle(messages.find((message) => message.role === "user")?.content ?? ""),
-      messages,
-      updatedAt: new Date().toISOString(),
-      projectId: null,
-    };
-    const next = { ...state, conversations: [migrated] };
-    await saveConversationState(next);
-    return next;
+
+    legacyMigration = (async () => {
+      const migrated: ChatConversation = {
+        id: crypto.randomUUID(),
+        title: makeTitle(messages.find((message) => message.role === "user")?.content ?? ""),
+        messages,
+        updatedAt: new Date().toISOString(),
+        projectId: null,
+      };
+      const next = { ...state, conversations: [migrated] };
+      await saveConversationState(next);
+      return next;
+    })();
+
+    return await legacyMigration;
   } catch {
     return state;
+  } finally {
+    legacyMigration = null;
   }
 }
 
@@ -50,7 +60,13 @@ export async function saveConversationState(state: ConversationState): Promise<v
 }
 
 export function createConversation(): ChatConversation {
-  return { id: crypto.randomUUID(), title: "New conversation", messages: [], updatedAt: new Date().toISOString(), projectId: null };
+  return {
+    id: crypto.randomUUID(),
+    title: "New conversation",
+    messages: [],
+    updatedAt: new Date().toISOString(),
+    projectId: null,
+  };
 }
 
 export function titleFromMessages(messages: ChatMessage[]): string {
