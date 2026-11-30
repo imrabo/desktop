@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Folder, FileText, Save, RefreshCw, ShieldCheck, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,74 +7,42 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { isTauri } from "@tauri-apps/api/core";
 import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, type WorkspaceEntry } from "@/core/storage/tauri-filesystem";
-import { useTools, useSetToolEnabled } from "../hooks/useTools";
-import { ToolCard, ToolDetailsDialog } from "../components";
-import type { BuiltinToolDefinition } from "../types/tool.types";
+import { useTools } from "../hooks/useTools";
+import { ToolCard } from "../components/ToolCard";
 
 export default function ToolsPage() {
+  const navigate = useNavigate();
   const native = isTauri();
-  const { data: tools = [], isLoading: toolsLoading, error: toolsError } = useTools();
-  const setEnabled = useSetToolEnabled();
+  const { data: tools = [], isLoading, error } = useTools();
   const [search, setSearch] = useState("");
-  const [selectedTool, setSelectedTool] = useState<BuiltinToolDefinition | null>(null);
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
   const [directory, setDirectory] = useState("");
   const [path, setPath] = useState("");
   const [content, setContent] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-
-  const filtered = useMemo(() => tools.filter((tool) =>
-    [tool.name, tool.description, tool.category].some((value) => value.toLowerCase().includes(search.toLowerCase()))
-  ), [tools, search]);
-
-  const selectedToolState = tools.find((tool) => tool.id === selectedTool?.id) ?? selectedTool;
+  const filtered = useMemo(() => tools.filter((tool) => [tool.name, tool.description, tool.category].some((value) => value.toLowerCase().includes(search.toLowerCase()))), [tools, search]);
 
   async function refresh(target = directory) {
-    if (!native) {
-      setStatus("Workspace file tools are available in the installed ImRabo desktop application.");
-      return;
-    }
+    if (!native) { setStatus("Workspace file tools are available in the installed ImRabo desktop application."); return; }
     setBusy(true);
-    try {
-      setEntries(await listWorkspaceDirectory(target));
-      setDirectory(target);
-      setStatus("");
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Unable to list workspace.");
-    } finally {
-      setBusy(false);
-    }
+    try { setEntries(await listWorkspaceDirectory(target)); setDirectory(target); setStatus(""); }
+    catch (cause) { setStatus(cause instanceof Error ? cause.message : "Unable to list workspace."); }
+    finally { setBusy(false); }
   }
-
-  useEffect(() => { void refresh(""); }, []);
-
   async function openFile(file: WorkspaceEntry) {
     if (file.is_directory) return refresh(file.path);
     setBusy(true);
-    try {
-      setPath(file.path);
-      setContent(await readWorkspaceFile(file.path));
-      setStatus("");
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Unable to read file.");
-    } finally {
-      setBusy(false);
-    }
+    try { setPath(file.path); setContent(await readWorkspaceFile(file.path)); setStatus(""); }
+    catch (cause) { setStatus(cause instanceof Error ? cause.message : "Unable to read file."); }
+    finally { setBusy(false); }
   }
-
   async function saveFile() {
     if (!path.trim()) return;
     setBusy(true);
-    try {
-      await writeWorkspaceFile(path, content);
-      setStatus("File saved to the ImRabo workspace.");
-      await refresh(directory);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Unable to save file.");
-    } finally {
-      setBusy(false);
-    }
+    try { await writeWorkspaceFile(path, content); setStatus("File saved to the ImRabo workspace."); await refresh(directory); }
+    catch (cause) { setStatus(cause instanceof Error ? cause.message : "Unable to save file."); }
+    finally { setBusy(false); }
   }
 
   return (
@@ -81,84 +50,35 @@ export default function ToolsPage() {
       <div className="mx-auto max-w-6xl space-y-6 p-6 md:p-8">
         <header>
           <h1 className="text-2xl font-semibold tracking-tight">Tools</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Manage built-in tools available to ImRabo and its agents.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Browse available built-in and connector tools. Open a tool to configure availability.</p>
         </header>
-
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative w-full sm:max-w-sm">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tools..." className="pl-9" />
-          </div>
-          <p className="text-sm text-muted-foreground">{tools.filter((tool) => tool.enabled).length} of {tools.length} enabled</p>
+          <div className="relative w-full sm:max-w-sm"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tools..." className="pl-9" /></div>
+          <p className="text-sm text-muted-foreground">{tools.filter((tool) => tool.enabled).length} active of {tools.length} tools</p>
         </div>
-
-        {toolsError && <p role="alert" className="text-sm text-destructive">{toolsError instanceof Error ? toolsError.message : "Unable to load tools."}</p>}
-        {setEnabled.error && <p role="alert" className="text-sm text-destructive">{setEnabled.error instanceof Error ? setEnabled.error.message : "Unable to update tool."}</p>}
-
-        {toolsLoading ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">Loading tools...</p>
-        ) : (
+        {error instanceof Error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
+        {isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading tools...</p> : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((tool) => (
-              <ToolCard
-                key={tool.id}
-                tool={tool}
-                pending={setEnabled.isPending}
-                onToggle={(enabled) => setEnabled.mutate({ id: tool.id, enabled })}
-                onSelect={() => setSelectedTool(tool)}
-              />
-            ))}
+            {filtered.map((tool) => <ToolCard key={tool.id} tool={tool} onSelect={() => navigate(`/tools/${encodeURIComponent(tool.id)}`)} />)}
           </div>
         )}
-
-        <ToolDetailsDialog
-          tool={selectedToolState ?? null}
-          open={!!selectedTool}
-          pending={setEnabled.isPending}
-          onOpenChange={(open) => { if (!open) setSelectedTool(null); }}
-          onToggle={(enabled) => {
-            if (selectedToolState) setEnabled.mutate({ id: selectedToolState.id, enabled });
-          }}
-        />
+        {!isLoading && filtered.length === 0 && <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">No matching tools found.</p>}
 
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2"><Folder className="size-4" />Workspace file explorer</CardTitle>
-            <CardDescription>Read and write files only inside the application-managed workspace directory.</CardDescription>
-          </CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Folder className="size-4" />Workspace file explorer</CardTitle><CardDescription>Read and write files only inside the application-managed workspace directory.</CardDescription></CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.2fr)]">
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Input value={directory} onChange={(event) => setDirectory(event.target.value)} placeholder="Workspace directory" />
-                <Button size="icon" variant="outline" onClick={() => void refresh()} disabled={!native || busy} aria-label="Refresh directory"><RefreshCw className="size-4" /></Button>
-              </div>
+              <div className="flex items-center gap-2"><Input value={directory} onChange={(event) => setDirectory(event.target.value)} placeholder="Workspace directory" /><Button size="icon" variant="outline" onClick={() => void refresh()} disabled={!native || busy} aria-label="Refresh directory"><RefreshCw className="size-4" /></Button></div>
               <div className="max-h-80 space-y-1 overflow-y-auto rounded-lg border p-2">
-                {entries.map((entry) => (
-                  <button key={entry.path} type="button" onClick={() => void openFile(entry)} className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm hover:bg-muted">
-                    {entry.is_directory ? <Folder className="size-4 text-muted-foreground" /> : <FileText className="size-4 text-muted-foreground" />}
-                    <span className="truncate">{entry.name}</span>
-                  </button>
-                ))}
+                {entries.map((entry) => <button key={entry.path} type="button" onClick={() => void openFile(entry)} className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm hover:bg-muted">{entry.is_directory ? <Folder className="size-4 text-muted-foreground" /> : <FileText className="size-4 text-muted-foreground" />}<span className="truncate">{entry.name}</span></button>)}
                 {entries.length === 0 && <p className="p-3 text-xs text-muted-foreground">{native ? "No files in this directory." : "Open this page in the desktop app to access workspace files."}</p>}
               </div>
               <Button variant="outline" size="sm" onClick={() => void refresh(directory.split("/").slice(0, -1).join("/"))} disabled={!native || !directory}>Up one level</Button>
             </div>
-            <div className="space-y-3">
-              <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="relative/path/to/file.txt" aria-label="Workspace file path" />
-              <Textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="Select a file or enter new file content..." className="min-h-64 font-mono text-xs" />
-              <Button onClick={() => void saveFile()} disabled={!native || busy || !path.trim()}><Save className="mr-2 size-4" />Save file</Button>
-            </div>
+            <div className="space-y-3"><Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="relative/path/to/file.txt" aria-label="Workspace file path" /><Textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="Select a file or enter new file content..." className="min-h-64 font-mono text-xs" /><Button onClick={() => void saveFile()} disabled={!native || busy || !path.trim()}><Save className="mr-2 size-4" />Save file</Button></div>
           </CardContent>
         </Card>
-
-        <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" />Execution permissions</CardTitle></CardHeader>
-          <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <p>Disabled tools are excluded from model function definitions and cannot be dispatched by the desktop runtime.</p>
-            <p>Shell execution and unrestricted network access remain unavailable until a separate permission-controlled local-agent bridge is implemented. UI enablement cannot override runtime security checks.</p>
-            {status && <p role="status" className="text-foreground">{status}</p>}
-          </CardContent>
-        </Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" />Execution permissions</CardTitle></CardHeader><CardContent className="space-y-2 text-sm text-muted-foreground"><p>Tool enablement is changed on each tool's detail page. Disabled tools are excluded from AI function definitions and cannot be dispatched.</p><p>Shell execution and unrestricted network access remain unavailable until a permission-controlled local-agent bridge is implemented.</p>{status && <p role="status" className="text-foreground">{status}</p>}</CardContent></Card>
       </div>
     </main>
   );

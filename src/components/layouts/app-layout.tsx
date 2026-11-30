@@ -31,9 +31,12 @@ import { useConversationState } from "@/features/chat/hooks/useConversationState
 
 const navigation = [
   { title: "New Chat", path: "/chat" },
+  { title: "Models", path: "/models" },
+  { title: "Agents", path: "/agents" },
+  { title: "Sub-agents", path: "/sub-agents" },
   { title: "Connectors", path: "/connectors" },
-  { title: "Sub-agents", path: "/agents" },
   { title: "Projects", path: "/projects" },
+  { title: "Tools", path: "/tools" },
   { title: "Settings", path: "/settings" },
 ]
 

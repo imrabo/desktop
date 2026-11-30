@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sendMessage } from "../services/chatService";
+import { getSettings } from "@/features/settings/services/settingsService";
+import { resolveAgentExecutionConfig } from "@/features/agents/services/agentRuntime";
 import type { ChatMessage } from "../types/chat.types";
 import { createConversation, loadConversationState, saveConversationState, titleFromMessages } from "../services/conversationStore";
 export function useChat(conversationId?: string) {
@@ -49,8 +51,27 @@ export function useChat(conversationId?: string) {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
+      const settings = await getSettings();
+      const { agent, toolAllowlist, allowAgentDelegation } = await resolveAgentExecutionConfig(settings.selectedAgentId ?? "default");
+      const agentSystemPrompt = [
+        agent.description,
+        agent.instructions ? "Specialist instructions:\n" + agent.instructions : "",
+        agent.systemPrompt ? "Agent system prompt:\n" + agent.systemPrompt : "",
+        agent.capabilities?.length ? "Capabilities: " + agent.capabilities.join(", ") : "",
+      ].filter(Boolean).join("\n\n");
+      const requestHistory = agentSystemPrompt
+        ? [{ id: crypto.randomUUID(), role: "system" as const, content: agentSystemPrompt, createdAt: new Date().toISOString() }, ...nextMessages]
+        : nextMessages;
+
       const response = await sendMessage({
-        history: nextMessages, signal: controller.signal,
+        history: requestHistory,
+        signal: controller.signal,
+        toolAllowlist,
+        allowAgentDelegation,
+        modelProfileId: agent.modelProfileId,
+        useGlobalSystemPrompt: agent.useGlobalSystemPrompt,
+        maxToolRounds: agent.maxToolRounds,
+        maxToolCalls: agent.maxToolCalls,
         onUsage: (usage) => { reportedUsage = usage; },
         onToken: (token) => {
           if (firstTokenAt === null) firstTokenAt = performance.now();
