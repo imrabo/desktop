@@ -5,11 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  ArrowUp,
-  Paperclip,
-  Square,
-} from "lucide-react";
+import { ArrowUp, Paperclip, Square } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,13 +14,7 @@ interface ChatInputProps {
   disabled?: boolean;
   onSend: (message: string) => void | Promise<void>;
   onStop?: () => void;
-
-  tokenUsage?: {
-    input: number;
-    output: number;
-    total: number;
-  };
-
+  tokenUsage?: { input: number; output: number; total: number };
   onAttach?: (files: File[]) => void;
   accept?: string;
 }
@@ -33,117 +23,57 @@ export function ChatInput({
   disabled = false,
   onSend,
   onStop,
-  tokenUsage,
   onAttach,
   accept,
 }: ChatInputProps) {
   const [value, setValue] = useState("");
-
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
   const canSend = value.trim().length > 0 && !disabled;
 
-  async function handleSubmit(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     const message = value.trim();
-
-    if (!message || disabled) {
-      return;
-    }
+    if (!message || disabled) return;
 
     setValue("");
-
     requestAnimationFrame(() => {
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
         textareaRef.current.focus();
       }
     });
-
     await onSend(message);
   }
 
-  function handleKeyDown(
-    event: KeyboardEvent<HTMLTextAreaElement>,
-  ) {
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (
       event.key === "Enter" &&
       !event.shiftKey &&
       !event.nativeEvent.isComposing
     ) {
       event.preventDefault();
-
-      if (canSend) {
-        event.currentTarget.form?.requestSubmit();
-      }
+      if (canSend) event.currentTarget.form?.requestSubmit();
     }
   }
 
-  function handleChange(
-    event: ChangeEvent<HTMLTextAreaElement>,
-  ) {
+  function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
     const textarea = event.currentTarget;
-
     setValue(textarea.value);
-
     textarea.style.height = "auto";
-
-    textarea.style.height = `${Math.min(
-      textarea.scrollHeight,
-      200,
-    )}px`;
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
   }
 
-  function handleAttachmentClick() {
-    fileInputRef.current?.click();
-  }
-
-  function handleFiles(
-    event: ChangeEvent<HTMLInputElement>,
-  ) {
+  function handleFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
-
-    if (files.length > 0) {
-      onAttach?.(files);
-    }
-
+    if (files.length > 0) onAttach?.(files);
     event.target.value = "";
   }
 
-  function formatTokens(value: number) {
-    if (value >= 1_000_000) {
-      return `${(value / 1_000_000).toFixed(1)}M`;
-    }
-
-    if (value >= 1_000) {
-      return `${(value / 1_000).toFixed(1)}k`;
-    }
-
-    return value.toString();
-  }
-
   return (
-    <div className="w-full px-4 pb-4">
-      <form
-        onSubmit={handleSubmit}
-        className="mx-auto w-full max-w-3xl"
-      >
-        <div
-          className={[
-            "flex items-end gap-2",
-            "rounded-2xl border bg-background",
-            "px-2 py-2 shadow-sm",
-            "transition-colors",
-            "focus-within:border-ring",
-            "focus-within:ring-1",
-            "focus-within:ring-ring",
-          ].join(" ")}
-        >
-          {/* Attachment */}
+    <div className="w-full px-4 pb-7 pt-3 md:pb-9">
+      <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl">
+        <div className="flex items-end gap-2 rounded-2xl border border-border/90 bg-card/85 px-2.5 py-2 shadow-[0_12px_36px_rgba(35,80,150,0.10)] backdrop-blur-xl transition-all focus-within:border-primary/45 focus-within:ring-2 focus-within:ring-primary/10 dark:shadow-[0_12px_40px_rgba(0,0,0,0.25)]">
           <input
             ref={fileInputRef}
             type="file"
@@ -157,42 +87,27 @@ export function ChatInput({
             type="button"
             variant="ghost"
             size="icon"
-            className="mb-0.5 size-9 shrink-0 rounded-full"
-            onClick={handleAttachmentClick}
+            className="mb-0.5 size-10 shrink-0 rounded-xl text-muted-foreground hover:text-foreground"
+            onClick={() => fileInputRef.current?.click()}
             disabled={disabled}
             aria-label="Attach files"
           >
-            <Paperclip className="size-4" />
+            <Paperclip className="size-[19px]" />
           </Button>
 
-          {/* Message + token usage */}
-          <div className="min-w-0 flex-1">
-            <Textarea
-              ref={textareaRef}
-              value={value}
-              onChange={handleChange}
-              onKeyDown={handleKeyDown}
-              placeholder="Message ImRabo..."
-              disabled={disabled}
-              rows={1}
-              className={[
-                "min-h-9 max-h-[200px]",
-                "resize-none overflow-y-auto",
-                "border-0 bg-transparent",
-                "px-1 py-2",
-                "shadow-none",
-                "focus-visible:ring-0",
-              ].join(" ")}
-            />
+          <div className="mb-1 h-7 w-px shrink-0 bg-border/90" />
 
-            {tokenUsage && (
-              <div className="px-1 pb-0.5 text-[11px] text-muted-foreground">
-                {formatTokens(tokenUsage.total)} tokens
-              </div>
-            )}
-          </div>
+          <Textarea
+            ref={textareaRef}
+            value={value}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+            placeholder="Message ImRabo..."
+            disabled={disabled}
+            rows={1}
+            className="max-h-[200px] min-h-10 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-1 py-2.5 text-sm shadow-none placeholder:text-muted-foreground/90 focus-visible:border-0 focus-visible:ring-0"
+          />
 
-          {/* Send / Stop */}
           {disabled ? (
             <Button
               type="button"
@@ -201,7 +116,7 @@ export function ChatInput({
               onClick={onStop}
               disabled={!onStop}
               aria-label="Stop generation"
-              className="mb-0.5 size-9 shrink-0 rounded-full"
+              className="mb-0.5 size-10 shrink-0 rounded-xl"
             >
               <Square className="size-3.5 fill-current" />
             </Button>
@@ -211,12 +126,15 @@ export function ChatInput({
               size="icon"
               disabled={!canSend}
               aria-label="Send message"
-              className="mb-0.5 size-9 shrink-0 rounded-full"
+              className="mb-0.5 size-10 shrink-0 rounded-xl bg-primary text-primary-foreground shadow-md shadow-primary/25 hover:bg-primary/90"
             >
-              <ArrowUp className="size-4" />
+              <ArrowUp className="size-5" />
             </Button>
           )}
         </div>
+        <p className="mt-2 text-center text-[11px] text-muted-foreground/75">
+          ImRabo can make mistakes. Verify important information.
+        </p>
       </form>
     </div>
   );
