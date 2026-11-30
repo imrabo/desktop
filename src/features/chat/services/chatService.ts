@@ -9,6 +9,8 @@ export interface SendMessageInput {
   onUsage?: (usage: { promptTokens?: number; completionTokens?: number }) => void;
   toolAllowlist?: string[];
   allowAgentDelegation?: boolean;
+  maxToolRounds?: number;
+  maxToolCalls?: number;
 }
 
 type ApiMessage = {
@@ -173,8 +175,8 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
   const availableTools = await getEnabledToolDefinitions(input.toolAllowlist, { allowAgentDelegation: input.allowAgentDelegation });
   let latestUsage: StreamResult["usage"] = {};
   let accumulatedContent = "";
-  const maxToolRounds = 4;
-  const maxToolCalls = 8;
+  const maxToolRounds = Math.min(Math.max(input.maxToolRounds ?? 4, 1), 8);
+  const maxToolCalls = Math.min(Math.max(input.maxToolCalls ?? 8, 1), 16);
   let totalToolCalls = 0;
 
   for (let round = 0; round <= maxToolRounds; round += 1) {
