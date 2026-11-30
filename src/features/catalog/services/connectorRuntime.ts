@@ -215,20 +215,38 @@ export async function connectConnector(id: string): Promise<InstalledConnector> 
     const listed = await mcpRequest(endpoint, headers, 2, "tools/list", {}, initialized.session);
     const result = listed.data.result as Record<string, unknown> | undefined;
     const tools = Array.isArray(result?.tools) ? result!.tools as Array<Record<string, unknown>> : [];
-    runtimeTools = tools.map((tool) => ({
-      name: String(tool.name),
-      description: String(tool.description ?? ""),
-      inputSchema: (tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} }) as Record<string, unknown>,
-    }));
+    runtimeTools = tools.map((tool) => {
+      const name = String(tool.name ?? "");
+      if (!/^[A-Za-z0-9_-]{1,48}$/.test(name) || `${manifest.id}__${name}`.length > 64) {
+        throw new Error(`MCP tool name "${name}" is not compatible with the model function-call format.`);
+      }
+      return {
+        name,
+        description: String(tool.description ?? ""),
+        inputSchema: (tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} }) as Record<string, unknown>,
+      };
+    });
+    if (new Set(runtimeTools.map((tool) => tool.name)).size !== runtimeTools.length) {
+      throw new Error("MCP server returned duplicate tool names.");
+    }
     item.manifest = { ...manifest, _mcpSessionId: initialized.session ?? null } as ConnectorManifest;
   } else if (type === "api") {
     const tools = manifest.tools ?? [];
     if (!tools.length) throw new Error("API connector manifest does not declare tools.");
-    runtimeTools = tools.map((tool) => ({
-      name: String(tool.name),
-      description: String(tool.description ?? manifest.description ?? ""),
-      inputSchema: (tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} }) as Record<string, unknown>,
-    }));
+    runtimeTools = tools.map((tool) => {
+      const name = String(tool.name ?? "");
+      if (!/^[A-Za-z0-9_-]{1,48}$/.test(name) || `${manifest.id}__${name}`.length > 64) {
+        throw new Error(`API tool name "${name}" is not compatible with the model function-call format.`);
+      }
+      return {
+        name,
+        description: String(tool.description ?? manifest.description ?? ""),
+        inputSchema: (tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} }) as Record<string, unknown>,
+      };
+    });
+    if (new Set(runtimeTools.map((tool) => tool.name)).size !== runtimeTools.length) {
+      throw new Error("API manifest contains duplicate tool names.");
+    }
   } else {
     throw new Error(`Connector type "${type}" is not supported.`);
   }
