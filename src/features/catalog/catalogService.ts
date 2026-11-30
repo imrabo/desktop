@@ -29,7 +29,7 @@ export async function installCatalogItem(kind: CatalogKind, manifest: CatalogMan
   await writeJson(INSTALLED_KEYS[kind], next);
   if (kind === "agents") {
     await saveAgent({
-      id: manifest.id,
+      id: `catalog-${manifest.id}`,
       name: manifest.name,
       description: typeof manifest.instructions === "string" ? manifest.instructions : manifest.description ?? "",
       model: "default",
@@ -41,6 +41,6 @@ export async function uninstallCatalogItem(kind: CatalogKind, id: string): Promi
   await writeJson(INSTALLED_KEYS[kind], (await listInstalledCatalogItems(kind)).filter((item) => item.id !== id));
   if (kind === "agents" && id !== "default") {
     const { deleteAgent } = await import("@/features/agents/services/agentService");
-    await deleteAgent(id).catch(() => undefined);
+    await deleteAgent(`catalog-${id}`).catch(() => undefined);
   }
 }
