@@ -44,9 +44,7 @@ const navigation = [
   },
 ]
 
-interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {}
-
-export function AppSidebar({ ...props }: AppSidebarProps) {
+export function AppSidebar({ ...props }) {
   const location = useLocation()
 
   const isRouteActive = (url: string) => {
@@ -69,7 +67,7 @@ export function AppSidebar({ ...props }: AppSidebarProps) {
             <SidebarMenuButton
               size="lg"
 
-              className="!flex h-14 w-full !flex-row !items-center !justify-start gap-3"
+              className="flex! h-14 w-full flex-row! items-center! justify-start! gap-3"
             >
               <Link
                 to="/chat"
@@ -114,7 +112,7 @@ export function AppSidebar({ ...props }: AppSidebarProps) {
                         className="flex w-full min-w-0 items-center gap-3"
                         aria-current={isActive ? "page" : undefined}
                       >
-                        <Icon className="size-[18px] shrink-0" />
+                        <Icon className="size-4.5 shrink-0" />
 
                         <span className="truncate text-sm font-medium">
                           {item.title}
