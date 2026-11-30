@@ -4,7 +4,7 @@ import { connectorManifestSchema } from "../schemas/catalog.schema";
 import type { ConnectorManifest, InstalledConnector } from "../types/catalog.types";
 
 const KEY = "catalog-connectors";
-const RAW_BASE = "https://raw.githubusercontent.com/imrabo/connectors/main/";
+const RAW_BASE = "https://raw.githubusercontent.com/imrabo/connectors/main/";\n\nexport function getConnectorSecretRef(manifest: ConnectorManifest): string {\n  const auth = (manifest.auth ?? manifest.authentication ?? {}) as Record<string, unknown>;\n  const ref = typeof auth.secretRef === "string" ? auth.secretRef : `imrabo.connector.${manifest.id}`;\n  if (!/^[a-zA-Z0-9._-]{1,120}$/.test(ref)) throw new Error("Connector secret reference is invalid.");\n  return ref;\n}
 
 async function getSecret(key: string): Promise<string | null> {
   if (!isTauri()) return null;
@@ -106,7 +106,7 @@ async function authHeaders(item: InstalledConnector): Promise<Record<string, str
   const type = String(auth.type ?? "none");
   if (type === "none") return {};
   if (!["bearer", "apiKey"].includes(type)) throw new Error(`Connector authentication type "${type}" is not supported by desktop yet.`);
-  const secretRef = typeof auth.secretRef === "string" ? auth.secretRef : `imrabo.connector.${item.id}`;
+  const secretRef = getConnectorSecretRef(item.manifest);
   const secret = await getSecret(secretRef);
   if (!secret) throw new Error(`Configure credentials for ${item.name} before connecting.`);
   if (type === "bearer") return { Authorization: `Bearer ${secret}` };
