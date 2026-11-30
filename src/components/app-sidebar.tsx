@@ -19,7 +19,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarTrigger,
 } from "@/components/ui/sidebar";
 
 const navigation = [
@@ -34,8 +33,8 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border" {...props}>
-      <SidebarHeader className="border-b border-sidebar-border px-4 py-3">
-        <div className="flex h-11 items-center gap-3">
+      <SidebarHeader className="border-b border-sidebar-border px-4 py-3 group-data-[collapsible=icon]:px-2">
+        <div className="flex h-11 items-center justify-center gap-3">
           <Link to="/chat" className="flex min-w-0 flex-1 items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md shadow-primary/25">
               <Hexagon className="size-5 stroke-[2.5]" />
@@ -45,7 +44,6 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
               <span className="truncate text-xs text-muted-foreground">Desktop POC</span>
             </span>
           </Link>
-          <SidebarTrigger className="size-8 shrink-0 rounded-lg text-muted-foreground hover:text-foreground" />
         </div>
       </SidebarHeader>
 
@@ -61,7 +59,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                 tooltip="New Chat"
               >
                 <Plus className="size-5" />
-                <span>New Chat</span>
+                <span className="group-data-[collapsible=icon]:hidden">New Chat</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
@@ -84,7 +82,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                     tooltip={item.title}
                   >
                     <Icon className="size-[19px]" />
-                    <span>{item.title}</span>
+                    <span className="group-data-[collapsible=icon]:hidden">{item.title}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               );
@@ -93,7 +91,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="mt-auto border-t border-sidebar-border px-3 py-3">
+      <SidebarFooter className="mt-auto border-t border-sidebar-border px-3 py-3 group-data-[collapsible=icon]:px-2">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
@@ -103,7 +101,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
               tooltip="Settings"
             >
               <Settings2 className="size-[19px]" />
-              <span>Settings</span>
+              <span className="group-data-[collapsible=icon]:hidden">Settings</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
