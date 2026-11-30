@@ -1,6 +1,12 @@
 import { z } from "zod";
 
 export const emptyInputSchema = z.object({}).strict();
+export const formatJsonInputSchema = z.object({
+  json: z.string().min(1).max(100_000),
+}).strict();
+export const textStatisticsInputSchema = z.object({
+  text: z.string().max(100_000),
+}).strict();
 export const calculatorInputSchema = z.object({
   expression: z.string().min(1).max(300),
 }).strict();
