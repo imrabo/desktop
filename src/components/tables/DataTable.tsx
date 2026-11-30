@@ -174,7 +174,7 @@ export function DataTable<TData, TValue>({
         enableExportCSV={true}
       />
 
-      <div className="my-5 overflow-hidden rounded-none border bg-card">
+      <div className="my-5 overflow-hidden rounded-xl border border-border bg-card">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (

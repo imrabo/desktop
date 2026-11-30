@@ -1,9 +1,25 @@
-import * as React from "react";
-import { CommandIcon, Moon, Search, Sun, UserRound } from "lucide-react";
-import { Link, Outlet, useNavigate } from "react-router-dom";
-import { AppSidebar } from "@/components/app-sidebar";
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Button } from "@/components/ui/button";
+import * as React from "react"
+import { Command as CommandIcon, Moon, Search, Sun, User } from "lucide-react"
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom"
+
+import { AppSidebar } from "@/components/app-sidebar"
+
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar"
+
+import { Button } from "@/components/ui/button"
+import { Separator } from "@/components/ui/separator"
+
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+} from "@/components/ui/breadcrumb"
+
 import {
   Command,
   CommandDialog,
@@ -12,103 +28,193 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@/components/ui/command";
-import { useTheme } from "@/components/theme-provider";
+} from "@/components/ui/command"
+
+import { useTheme } from "@/components/theme-provider"
+
+const navigation = [
+  { title: "New Chat", path: "/chat" },
+  { title: "Connectors", path: "/connectors" },
+  { title: "Sub-agents", path: "/agents" },
+  { title: "Projects", path: "/projects" },
+  { title: "Settings", path: "/settings" },
+]
+
+function getPageTitle(pathname: string) {
+  const normalizedPath = pathname.replace(/\/+$/, "") || "/chat"
+
+  const matchedRoute = [...navigation]
+    .sort((a, b) => b.path.length - a.path.length)
+    .find(
+      (item) =>
+        normalizedPath === item.path ||
+        normalizedPath.startsWith(`${item.path}/`)
+    )
+
+  if (!matchedRoute) return "Workspace"
+
+  const segments = normalizedPath
+    .slice(matchedRoute.path.length)
+    .split("/")
+    .filter(Boolean)
+
+  if (segments.length > 0) {
+    const lastSegment = segments[segments.length - 1]
+
+    return lastSegment
+      .replace(/[-_]/g, " ")
+      .replace(/\b\w/g, (char) => char.toUpperCase())
+  }
+
+  return matchedRoute.title
+}
 
 export default function AppLayout() {
-  const [commandOpen, setCommandOpen] = React.useState(false);
-  const { theme, setTheme } = useTheme();
-  const navigate = useNavigate();
+  const [commandOpen, setCommandOpen] = React.useState(false)
+
+  const { theme, setTheme } = useTheme()
+
+  const navigate = useNavigate()
+  const location = useLocation()
 
   const isDark =
     theme === "dark" ||
     (theme === "system" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
+      window.matchMedia("(prefers-color-scheme: dark)").matches)
+
+  const pageTitle = getPageTitle(location.pathname)
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        setCommandOpen((value) => !value);
+        event.preventDefault()
+        setCommandOpen((previous) => !previous)
       }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    }
 
-  const goTo = (path: string) => {
-    navigate(path);
-    setCommandOpen(false);
-  };
+    window.addEventListener("keydown", onKeyDown)
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+    }
+  }, [])
+
+  const goTo = React.useCallback(
+    (path: string) => {
+      navigate(path)
+      setCommandOpen(false)
+    },
+    [navigate]
+  )
 
   return (
-    <SidebarProvider
-      defaultOpen
-      className="mx-2 my-2 h-[calc(100svh-1rem)] min-h-0 w-auto flex-1 overflow-hidden rounded-2xl border border-border bg-background shadow-xl md:mx-3 md:my-3 md:h-[calc(100svh-1.5rem)]"
-    >
+    <SidebarProvider defaultOpen className="min-h-svh">
       <AppSidebar />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-        <header className="flex h-[72px] shrink-0 items-center gap-3 border-b border-border/80 px-4 md:px-7">
-          <SidebarTrigger className="size-9 shrink-0 rounded-xl" />
-          <Button
-            variant="outline"
-            className="mx-auto flex h-11 w-full max-w-[600px] items-center justify-between rounded-2xl border-border/80 bg-card/80 px-4 text-sm font-normal text-muted-foreground shadow-[0_8px_28px_rgba(34,91,180,0.08)] backdrop-blur-xl hover:border-primary/40 hover:bg-card"
-            onClick={() => setCommandOpen(true)}
-            aria-label="Open search"
-          >
-            <span className="flex items-center gap-3">
-              <Search className="size-4" />
-              <span>Search ImRabo...</span>
-            </span>
-            <span className="flex items-center gap-1 rounded-md border border-border/70 bg-muted/70 px-2 py-1 text-xs">
-              <CommandIcon className="size-3" /> K
-            </span>
-          </Button>
 
+      <SidebarInset className="min-w-0 overflow-hidden bg-background">
+        {/* Application Header */}
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border/70 px-4 md:px-6">
+          {/* Sidebar Toggle */}
+          <SidebarTrigger className="-ml-1 size-9 shrink-0" />
+
+          <Separator orientation="vertical" className="mr-1 h-4" />
+
+          {/* Breadcrumb */}
+          <Breadcrumb className="min-w-0 flex-1">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbPage className="truncate">
+                  {pageTitle}
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+
+          {/* Header Actions */}
           <div className="flex shrink-0 items-center gap-2">
+            {/* Search */}
             <Button
               variant="outline"
-              size="icon-lg"
-              className="size-11 rounded-full border-border/80 bg-card/70"
+              className="h-9 w-9 justify-center rounded-lg px-0 text-muted-foreground md:w-[240px] md:justify-between md:px-3"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Search Imrabo"
+            >
+              <span className="flex items-center gap-2">
+                <Search className="size-4" />
+                <span className="hidden md:inline">Search Imrabo...</span>
+              </span>
+
+              <span className="hidden items-center gap-1 rounded border bg-muted px-1.5 py-0.5 text-[10px] md:flex">
+                <CommandIcon className="size-3" />K
+              </span>
+            </Button>
+
+            {/* Theme Toggle */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 rounded-lg"
               onClick={() => setTheme(isDark ? "light" : "dark")}
-              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label={
+                isDark ? "Switch to light mode" : "Switch to dark mode"
+              }
               title={isDark ? "Switch to light mode" : "Switch to dark mode"}
             >
-              {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+              {isDark ? (
+                <Sun className="size-4" />
+              ) : (
+                <Moon className="size-4" />
+              )}
             </Button>
-            <Button
-              variant="outline"
-              size="icon-lg"
-              className="size-11 rounded-full border-border/80 bg-card/70"
-              render={<Link to="/settings" />}
-              aria-label="Account and settings"
-              title="Account and settings"
-            >
-              <UserRound className="size-4" />
+
+            {/* Settings */}
+            <Button variant="ghost" size="icon" className="size-9 rounded-lg">
+              <Link to="/settings" aria-label="Settings" title="Settings">
+                <span className="sr-only">Settings</span>
+                <User />
+              </Link>
             </Button>
           </div>
         </header>
 
-        <main className="relative min-h-0 flex-1 overflow-hidden">
+        {/* Main Content */}
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
           <Outlet />
         </main>
-      </div>
+      </SidebarInset>
 
+      {/* Command Palette */}
       <CommandDialog open={commandOpen} onOpenChange={setCommandOpen}>
         <Command>
-          <CommandInput placeholder="Search ImRabo or jump to a page..." />
+          <CommandInput placeholder="Search Imrabo or jump to a page..." />
+
           <CommandList>
             <CommandEmpty>No results found.</CommandEmpty>
+
             <CommandGroup heading="Workspace">
-              <CommandItem onSelect={() => goTo("/chat")}>Chat</CommandItem>
-              <CommandItem onSelect={() => goTo("/connectors")}>Connectors</CommandItem>
-              <CommandItem onSelect={() => goTo("/agents")}>Sub-agents</CommandItem>
-              <CommandItem onSelect={() => goTo("/projects")}>Projects</CommandItem>
-              <CommandItem onSelect={() => goTo("/settings")}>Settings</CommandItem>
+              <CommandItem onSelect={() => goTo("/chat")}>New Chat</CommandItem>
+
+              <CommandItem onSelect={() => goTo("/connectors")}>
+                Connectors
+              </CommandItem>
+
+              <CommandItem onSelect={() => goTo("/agents")}>
+                Sub-agents
+              </CommandItem>
+
+              <CommandItem onSelect={() => goTo("/projects")}>
+                Projects
+              </CommandItem>
+            </CommandGroup>
+
+            <CommandGroup heading="Preferences">
+              <CommandItem onSelect={() => goTo("/settings")}>
+                Settings
+              </CommandItem>
             </CommandGroup>
           </CommandList>
         </Command>
       </CommandDialog>
     </SidebarProvider>
-  );
+  )
 }

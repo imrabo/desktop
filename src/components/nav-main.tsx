@@ -1,57 +1,78 @@
-import type { LucideIcon } from "lucide-react";
-import { NavLink } from "react-router-dom";
+"use client"
 
+import { ChevronRight, type LucideIcon } from "lucide-react"
+
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
-} from "@/components/ui/sidebar";
-import { Button } from "./ui/button";
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+} from "@/components/ui/sidebar"
 
-type NavItem = {
-  title: string;
-  url: string;
-  icon: LucideIcon;
-};
-
-export function NavMain({ items }: { items: NavItem[] }) {
+export function NavMain({
+  items,
+}: {
+  items: {
+    title: string
+    url: string
+    icon: LucideIcon
+    isActive?: boolean
+    items?: {
+      title: string
+      url: string
+    }[]
+  }[]
+}) {
   return (
-    <SidebarGroup className="px-2 py-0">
-      <SidebarGroupLabel>Workspace</SidebarGroupLabel>
-
+    <SidebarGroup>
+      <SidebarGroupLabel>Platform</SidebarGroupLabel>
       <SidebarMenu>
         {items.map((item) => (
-          <SidebarMenuItem key={item.title}>
-            <SidebarMenuButton  tooltip={item.title}>
-              <NavLink to={item.url}>
-                {({ isActive }) => (
-                  <Button className="flex">
-                    <item.icon
-                      className={
-                        isActive
-                          ? "text-sidebar-accent-foreground"
-                          : undefined
-                      }
-                    />
-
-                    <span
-                      className={
-                        isActive
-                          ? "font-medium"
-                          : undefined
-                      }
-                    >
-                      {item.title}
-                    </span>
-                  </Button>
-                )}
-              </NavLink>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          <Collapsible key={item.title} defaultOpen={item.isActive}>
+            <SidebarMenuItem>
+              <SidebarMenuButton tooltip={item.title}>
+                <a href={item.url}>
+                  <item.icon />
+                  <span>{item.title}</span>
+                </a>
+              </SidebarMenuButton>
+              {item.items?.length ? (
+                <>
+                  <CollapsibleTrigger>
+                    <SidebarMenuAction className="data-[state=open]:rotate-90">
+                      <ChevronRight />
+                      <span className="sr-only">Toggle</span>
+                    </SidebarMenuAction>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <SidebarMenuSub>
+                      {item.items?.map((subItem) => (
+                        <SidebarMenuSubItem key={subItem.title}>
+                          <SidebarMenuSubButton>
+                            <a href={subItem.url}>
+                              <span>{subItem.title}</span>
+                            </a>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      ))}
+                    </SidebarMenuSub>
+                  </CollapsibleContent>
+                </>
+              ) : null}
+            </SidebarMenuItem>
+          </Collapsible>
         ))}
       </SidebarMenu>
     </SidebarGroup>
-  );
+  )
 }
