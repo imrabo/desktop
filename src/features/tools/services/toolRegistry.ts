@@ -1,4 +1,4 @@
-import { isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";\nimport { z } from "zod";
 import {
   listWorkspaceDirectory,
   readWorkspaceFile,
@@ -17,7 +17,7 @@ import type { BuiltinToolDefinition, BuiltinToolSettings, ToolExecutionContext }
 
 const SETTINGS_KEY = "builtin-tool-settings";
 const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
-  { id: "calculator", name: "Calculator", description: "Evaluate a safe arithmetic expression. Supports parentheses, decimals, powers, and basic arithmetic.", category: "Productivity", permission: "No additional permission", available: true, defaultEnabled: true, parameters: { type: "object", properties: { expression: { type: "string", description: "Arithmetic expression, e.g. (25 * 4) / 2" } }, required: ["expression"], additionalProperties: false } },
+  { id: "format_json", name: "Format JSON", description: "Validate and pretty-print a JSON string.", category: "Productivity", permission: "No additional permission", available: true, defaultEnabled: true, parameters: { type: "object", properties: { json: { type: "string" } }, required: ["json"], additionalProperties: false } },\n  { id: "text_statistics", name: "Text statistics", description: "Count characters, words, and lines in text.", category: "Productivity", permission: "No additional permission", available: true, defaultEnabled: true, parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"], additionalProperties: false } },\n  { id: "calculator", name: "Calculator", description: "Evaluate a safe arithmetic expression. Supports parentheses, decimals, powers, and basic arithmetic.", category: "Productivity", permission: "No additional permission", available: true, defaultEnabled: true, parameters: { type: "object", properties: { expression: { type: "string", description: "Arithmetic expression, e.g. (25 * 4) / 2" } }, required: ["expression"], additionalProperties: false } },
   { id: "get_current_datetime", name: "Current date and time", description: "Get the current local date, time, and timezone offset.", category: "System", permission: "No additional permission", available: true, defaultEnabled: true, parameters: { type: "object", properties: {}, additionalProperties: false } },
   { id: "read_file", name: "Read workspace file", description: "Read a UTF-8 file inside the user-managed ImRabo workspace.", category: "Workspace", permission: "Workspace read", available: isTauri(), availabilityReason: "Available in the installed desktop application.", defaultEnabled: true, parameters: { type: "object", properties: { path: { type: "string", description: "Workspace-relative path." } }, required: ["path"], additionalProperties: false } },
   { id: "write_file", name: "Write workspace file", description: "Create or update a UTF-8 file inside the user-managed ImRabo workspace.", category: "Workspace", permission: "Workspace write", available: isTauri(), availabilityReason: "Available in the installed desktop application.", defaultEnabled: false, parameters: { type: "object", properties: { path: { type: "string", description: "Workspace-relative path." }, content: { type: "string", description: "Text content to write." } }, required: ["path", "content"], additionalProperties: false } },
@@ -53,10 +53,10 @@ export async function setBuiltinToolEnabled(id: string, enabled: boolean): Promi
   return updated.find((item) => item.id === id)!;
 }
 
-export async function getEnabledToolDefinitions(allowlist?: string[]) {
+export async function getEnabledToolDefinitions(allowlist?: string[], options: { allowAgentDelegation?: boolean } = {}) {
   const tools = await listBuiltinTools();
   return tools
-    .filter((tool) => tool.enabled && (!allowlist || allowlist.includes(tool.id)))
+    .filter((tool) => tool.enabled && (!allowlist || allowlist.includes(tool.id)) && (options.allowAgentDelegation !== false || !["run_agent", "list_agents"].includes(tool.id)))
     .map((tool) => ({
       type: "function" as const,
       function: { name: tool.id, description: tool.description, parameters: tool.parameters as JsonSchema },
@@ -145,7 +145,7 @@ export async function executeBuiltinTool(
   const definition = (await listBuiltinTools()).find((tool) => tool.id === id);
   if (!definition || !definition.enabled) throw new Error(`Tool "${id}" is disabled or unavailable.`);
   switch (id) {
-    case "calculator": {
+    case "format_json": {\n      const args = z.object({ json: z.string().min(1).max(100_000) }).strict().parse(rawArguments);\n      return { json: JSON.stringify(JSON.parse(args.json), null, 2) };\n    }\n    case "text_statistics": {\n      const args = z.object({ text: z.string().max(100_000) }).strict().parse(rawArguments);\n      const words = args.text.trim() ? args.text.trim().split(/\\s+/).length : 0;\n      return { characters: args.text.length, words, lines: args.text ? args.text.split(/\\r?\\n/).length : 0 };\n    }\n    case "calculator": {
       const args = calculatorInputSchema.parse(rawArguments);
       return { result: safeCalculate(args.expression) };
     }
