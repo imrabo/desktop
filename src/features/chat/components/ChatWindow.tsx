@@ -30,7 +30,7 @@ export function ChatWindow() {
   useEffect(() => {
     const viewport = scrollRef.current;
     if (!viewport || !shouldStickToBottom.current) return;
-    bottomRef.current?.scrollIntoView({ block: "end", behavior: "auto" });
+    viewport.scrollTo({ top: viewport.scrollHeight, behavior: "auto" });
   }, [messages]);
 
   const handleScroll = () => {
