@@ -8,6 +8,7 @@ import McpPage from "./features/mcp/pages/McpPage";
 import MemoryPage from "./features/memory/pages/MemoryPage";
 import SettingsPage from "./features/settings/pages/SettingsPage";
 import ProjectsPage from "./features/projects/pages/ProjectsPage";
+import ToolsPage from "./features/tools/pages/ToolsPage";
 function RootPage() { return <Navigate to="/chat" replace />; }
 function ApplicationLayout() { return <AppLayout />; }
 export const router = createBrowserRouter([
@@ -21,6 +22,7 @@ export const router = createBrowserRouter([
     { path: "/mcp", element: <McpPage /> },
     { path: "/memory", element: <MemoryPage /> },
     { path: "/projects", element: <ProjectsPage /> },
+    { path: "/tools", element: <ToolsPage /> },
     { path: "/settings", element: <SettingsPage /> },
     { path: "*", element: <Navigate to="/chat" replace /> },
   ] },
