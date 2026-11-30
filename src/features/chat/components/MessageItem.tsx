@@ -4,7 +4,6 @@ import {
   Share2,
   RotateCw,
   BookOpen,
-  Check,
   CheckCheck,
 } from "lucide-react"
 import ReactMarkdown from "react-markdown"
@@ -153,7 +152,6 @@ export function MessageItem({ message, onRetry, onSources }: Props) {
   const isUser = message.role === "user"
 
   const [copied, setCopied] = useState(false)
-  const [codeCopied, setCodeCopied] = useState(false)
 
   async function copyMessage() {
     try {
