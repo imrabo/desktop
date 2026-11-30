@@ -105,7 +105,7 @@ export default function AgentsPage() {
         name: name.trim(),
         description: description.trim(),
         model: editing?.model ?? "default",
-        enabledTools: editing?.enabledTools ?? [],
+        enabledTools: enabledToolIds,
       }),
 
     onSuccess: async () => {
@@ -401,6 +401,37 @@ export default function AgentsPage() {
                 placeholder="Describe what this agent should do..."
                 className="min-h-32"
               />
+            </div>
+
+            <div className="space-y-3 rounded-lg border p-3">
+              <div>
+                <h3 className="text-sm font-medium">Allowed built-in tools</h3>
+                <p className="text-xs text-muted-foreground">
+                  This agent can call only tools enabled here and globally in Tools.
+                </p>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {builtinTools.filter((tool) => tool.available).map((tool) => (
+                  <label key={tool.id} className="flex items-start gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted/50">
+                    <input
+                      type="checkbox"
+                      checked={enabledToolIds.includes(tool.id)}
+                      disabled={!tool.enabled}
+                      onChange={(event) => setEnabledToolIds((current) =>
+                        event.target.checked
+                          ? [...new Set([...current, tool.id])]
+                          : current.filter((id) => id !== tool.id)
+                      )}
+                      className="mt-0.5"
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-medium">{tool.name}</span>
+                      <span className="block text-xs text-muted-foreground">{tool.description}</span>
+                      {!tool.enabled && <span className="block text-[11px] text-muted-foreground">Enable this tool in Tools first.</span>}
+                    </span>
+                  </label>
+                ))}
+              </div>
             </div>
 
             {/* Form Error */}
