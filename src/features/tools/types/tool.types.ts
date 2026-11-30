@@ -1,4 +1,4 @@
-export type ToolCategory = "Workspace" | "Productivity" | "Agents" | "System";
+export type ToolCategory = "Workspace" | "Productivity" | "Agents" | "System" | "Connectors";
 export interface BuiltinToolDefinition {
   id: string;
   name: string;
@@ -10,6 +10,9 @@ export interface BuiltinToolDefinition {
   defaultEnabled: boolean;
   enabled: boolean;
   parameters: Record<string, unknown>;
+  source?: "builtin" | "connector";
+  connectorId?: string;
+  connectorToolName?: string;
 }
 export interface BuiltinToolSettings { enabledById: Record<string, boolean>; }
 export interface ToolExecutionContext { allowAgentDelegation?: boolean; }
