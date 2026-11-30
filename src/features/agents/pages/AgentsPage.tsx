@@ -105,7 +105,7 @@ export default function AgentsPage() {
         name: name.trim(),
         description: description.trim(),
         model: editing?.model ?? "default",
-        enabledTools: enabledToolIds,
+        enabledTools: enabledToolIds,\n        requiredConnectorIds: editing?.requiredConnectorIds ?? [],\n        optionalConnectorIds: selectedConnectorIds.filter((id) => !(editing?.requiredConnectorIds ?? []).includes(id)),
       }),
 
     onSuccess: async () => {
@@ -432,6 +432,42 @@ export default function AgentsPage() {
                   </label>
                 ))}
               </div>
+            </div>
+
+            <div className="space-y-3 rounded-lg border p-3">
+              <div>
+                <h3 className="text-sm font-medium">Connector dependencies</h3>
+                <p className="text-xs text-muted-foreground">
+                  Only connected and enabled connectors selected here will be available to this agent.
+                </p>
+              </div>
+              {connectorsQuery.isLoading ? (
+                <p className="text-xs text-muted-foreground">Loading installed connectors...</p>
+              ) : installedConnectors.filter((connector) => connector.connected && connector.enabled).length === 0 ? (
+                <p className="text-xs text-muted-foreground">No connected and enabled connectors. Install and connect one from the Connectors marketplace.</p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {installedConnectors.map((connector) => (
+                    <label key={connector.id} className="flex items-start gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted/50">
+                      <input
+                        type="checkbox"
+                        checked={selectedConnectorIds.includes(connector.id)}
+                        disabled={!connector.connected || !connector.enabled}
+                        onChange={(event) => setSelectedConnectorIds((current) =>
+                          event.target.checked
+                            ? [...new Set([...current, connector.id])]
+                            : current.filter((id) => id !== connector.id)
+                        )}
+                        className="mt-0.5"
+                      />
+                      <span className="min-w-0">
+                        <span className="block font-medium">{connector.name}</span>
+                        <span className="block text-xs text-muted-foreground">{connector.runtimeTools.length} tools · {connector.connected && connector.enabled ? "Ready" : "Not available"}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Form Error */}
