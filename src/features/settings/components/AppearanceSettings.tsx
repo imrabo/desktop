@@ -9,10 +9,13 @@ type Radius = "default" | "large" | "full";
 type Accent = "default" | "blue" | "violet" | "green" | "orange";
 const KEY = "imrabo-appearance";
 const defaults = { density: "comfortable" as Density, radius: "default" as Radius, accent: "default" as Accent, reducedMotion: false };
+function loadAppearance() {
+  try { const stored = localStorage.getItem(KEY); return stored ? { ...defaults, ...JSON.parse(stored) } : defaults; }
+  catch { return defaults; }
+}
 export function AppearanceSettings() {
   const { theme } = useTheme();
-  const [appearance, setAppearance] = useState(defaults);
-  useEffect(() => { try { const stored = localStorage.getItem(KEY); if (stored) setAppearance({ ...defaults, ...JSON.parse(stored) }); } catch { /* defaults */ } }, []);
+  const [appearance, setAppearance] = useState(loadAppearance);
   useEffect(() => {
     try { localStorage.setItem(KEY, JSON.stringify(appearance)); } catch { /* optional preference */ }
     const root = document.documentElement;
