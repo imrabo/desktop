@@ -76,6 +76,7 @@ export async function installCatalogItem(kind: CatalogKind, manifest: CatalogMan
     capabilities: agent.capabilities,
     memoryMode: agent.memory?.mode ?? "hybrid",
     maxIterations: agent.execution?.max_iterations ?? 15,
+    maxDelegationDepth: agent.execution?.max_delegation_depth ?? 0,
     timeoutSeconds: agent.execution?.timeout_seconds ?? 120,
     version: agent.version,
     enabled: true,
