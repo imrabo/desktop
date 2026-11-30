@@ -1,4 +1,5 @@
 import { readJson, writeJson } from "@/core/storage/json-store";
+import { saveAgent } from "@/features/agents/services/agentService";
 export type CatalogKind = "connectors" | "agents";
 export interface CatalogEntry { id: string; name: string; description: string; category?: string; version: string; manifest: string; }
 export interface CatalogManifest { [key: string]: unknown; id: string; name: string; description?: string; version?: string; type?: string; instructions?: string; tools?: Array<{ name: string; description?: string; inputSchema?: unknown }> }
@@ -26,7 +27,20 @@ export async function installCatalogItem(kind: CatalogKind, manifest: CatalogMan
   const installed = await listInstalledCatalogItems(kind);
   const next = [...installed.filter((item) => item.id !== manifest.id), manifest];
   await writeJson(INSTALLED_KEYS[kind], next);
+  if (kind === "agents") {
+    await saveAgent({
+      id: manifest.id,
+      name: manifest.name,
+      description: typeof manifest.instructions === "string" ? manifest.instructions : manifest.description ?? "",
+      model: "default",
+      enabledTools: [],
+    });
+  }
 }
 export async function uninstallCatalogItem(kind: CatalogKind, id: string): Promise<void> {
   await writeJson(INSTALLED_KEYS[kind], (await listInstalledCatalogItems(kind)).filter((item) => item.id !== id));
+  if (kind === "agents" && id !== "default") {
+    const { deleteAgent } = await import("@/features/agents/services/agentService");
+    await deleteAgent(id).catch(() => undefined);
+  }
 }
