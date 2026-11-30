@@ -72,7 +72,9 @@ fn resolve(app: &AppHandle, relative: &str) -> Result<PathBuf, String> {
                     .canonicalize()
                     .map_err(|error| format!("Unable to resolve workspace path: {error}"))?;
                 if !candidate.starts_with(&root) {
-                    return Err("Workspace paths cannot resolve outside the managed workspace.".into());
+                    return Err(
+                        "Workspace paths cannot resolve outside the managed workspace.".into(),
+                    );
                 }
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
