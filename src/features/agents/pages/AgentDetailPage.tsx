@@ -196,10 +196,42 @@ export default function AgentDetailPage() {
           <CardHeader><CardTitle>Connector dependencies and tools</CardTitle><CardDescription>Select installed connectors and specific connector functions available to this agent.</CardDescription></CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              {availableConnectors.map((connector) => {
-                const selected = requiredConnectorIds.includes(connector.id) || optionalConnectorIds.includes(connector.id);
-                return <div key={connector.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"><div className="min-w-0"><p className="text-sm font-medium">{connector.name}</p><p className="text-xs text-muted-foreground">{connector.connected && connector.enabled ? "Connected and enabled" : "Connect and enable from connector detail first"} · {connector.enabledToolNames.length} functions enabled</p></div><div className="flex items-center gap-3"><label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={selected} disabled={!connector.connected || !connector.enabled} onChange={(event) => {setRequiredConnectorIds((ids) => event.target.checked ? ids.filter((x) => x !== connector.id) : ids);setOptionalConnectorIds((ids) => toggleId(ids, connector.id, event.target.checked));}} />Required dependency</label><label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={optionalConnectorIds.includes(connector.id)} disabled={!connector.connected || !connector.enabled} onChange={(event) => {setOptionalConnectorIds((ids) => toggleId(ids, connector.id, event.target.checked));setRequiredConnectorIds((ids) => event.target.checked ? ids.filter((x) => x !== connector.id) : ids);}} />Optional</label></div></div>;
-              })}
+              {availableConnectors.map((connector) => (
+                <div key={connector.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{connector.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {connector.connected && connector.enabled ? "Connected and enabled" : "Connect and enable from connector detail first"} · {connector.enabledToolNames.length} functions enabled
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-1.5 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={requiredConnectorIds.includes(connector.id)}
+                        disabled={!connector.connected || !connector.enabled}
+                        onChange={(event) => {
+                          setRequiredConnectorIds((ids) => toggleId(ids, connector.id, event.target.checked));
+                          if (event.target.checked) setOptionalConnectorIds((ids) => ids.filter((item) => item !== connector.id));
+                        }}
+                      />
+                      Required
+                    </label>
+                    <label className="flex items-center gap-1.5 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={optionalConnectorIds.includes(connector.id)}
+                        disabled={!connector.connected || !connector.enabled}
+                        onChange={(event) => {
+                          setOptionalConnectorIds((ids) => toggleId(ids, connector.id, event.target.checked));
+                          if (event.target.checked) setRequiredConnectorIds((ids) => ids.filter((item) => item !== connector.id));
+                        }}
+                      />
+                      Optional
+                    </label>
+                  </div>
+                </div>
+              ))}
               {availableConnectors.length === 0 && <p className="text-sm text-muted-foreground">Install and connect connectors from the Connectors page first.</p>}
             </div>
             <div className="space-y-2">

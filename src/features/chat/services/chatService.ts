@@ -239,9 +239,9 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
     ? await getEnabledToolDefinitions(input.toolAllowlist, { allowAgentDelegation: input.allowAgentDelegation })
     : [];
   const maxToolRounds = canCallTools
-    ? Math.min(Math.max(input.maxToolRounds ?? settings.toolCallingMaxRounds, 1), 8)
+    ? Math.min(settings.toolCallingMaxRounds, Math.max(input.maxToolRounds ?? settings.toolCallingMaxRounds, 1))
     : 0;
-  const maxToolCalls = Math.min(Math.max(input.maxToolCalls ?? settings.toolCallingMaxCalls, 1), 16);
+  const maxToolCalls = Math.min(settings.toolCallingMaxCalls, Math.max(input.maxToolCalls ?? settings.toolCallingMaxCalls, 1));
   let totalToolCalls = 0;
   let latestUsage: StreamResult["usage"] = {};
   let accumulatedContent = "";
