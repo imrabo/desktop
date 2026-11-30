@@ -101,7 +101,7 @@ export default function AgentsPage() {
     setEditing(agent);
     setName(agent.name);
     setDescription(agent.description);
-    setEnabledToolIds(agent.enabledTools ?? []);
+    setEnabledToolIds(\n      agent.id === "default" && !(agent.enabledTools?.length)\n        ? builtinTools.filter((tool) => tool.available && tool.enabled).map((tool) => tool.id)\n        : agent.enabledTools ?? [],\n    );
     setSelectedConnectorIds([
       ...(agent.requiredConnectorIds ?? []),
       ...(agent.optionalConnectorIds ?? []),
@@ -126,7 +126,7 @@ export default function AgentsPage() {
       capabilities: editing?.capabilities ?? [],
       builtinDependencies: editing?.builtinDependencies ?? [],
       memoryMode: editing?.memoryMode ?? "hybrid",
-      maxIterations: editing?.maxIterations ?? 4,
+      maxIterations: editing?.maxIterations ?? 4,\n      maxDelegationDepth: editing?.maxDelegationDepth ?? 0,
       timeoutSeconds: editing?.timeoutSeconds ?? 120,
       version: editing?.version ?? "1.0.0",
       marketplaceManaged: editing?.marketplaceManaged ?? false,
