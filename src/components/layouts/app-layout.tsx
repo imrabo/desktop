@@ -2,7 +2,7 @@ import * as React from "react";
 import { CommandIcon, Moon, Search, Sun, UserRound } from "lucide-react";
 import { Link, Outlet, useNavigate } from "react-router-dom";
 import { AppSidebar } from "@/components/app-sidebar";
-import { SidebarProvider } from "@/components/ui/sidebar";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import {
   Command,
