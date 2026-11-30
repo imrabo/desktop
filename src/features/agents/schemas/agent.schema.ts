@@ -15,6 +15,7 @@ export const agentSchema = z.object({
   builtinDependencies: z.array(z.string()).optional(),
   memoryMode: z.enum(["shared", "isolated", "hybrid"]).optional(),
   maxIterations: z.number().int().min(1).max(100).optional(),
+  maxDelegationDepth: z.number().int().min(0).max(5).optional(),
   timeoutSeconds: z.number().int().min(5).max(600).optional(),
   version: z.string().optional(),
   marketplaceManaged: z.boolean().optional(),
