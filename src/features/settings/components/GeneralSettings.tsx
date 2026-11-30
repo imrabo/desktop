@@ -1,4 +1,4 @@
-import type { Settings } from "../types/settings.types";
+import type { Settings } from "../types/settings.types";\nimport { useTheme } from "@/components/theme-provider";
 
 import {
   Card,
