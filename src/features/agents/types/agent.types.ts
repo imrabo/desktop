@@ -4,4 +4,16 @@ export interface Agent {
   description: string;
   model: string;
   enabledTools: string[];
+  enabled?: boolean;
+  instructions?: string;
+  capabilities?: string[];
+  requiredConnectorIds?: string[];
+  optionalConnectorIds?: string[];
+  builtinDependencies?: string[];
+  memoryMode?: "shared" | "isolated" | "hybrid";
+  maxIterations?: number;
+  timeoutSeconds?: number;
+  version?: string;
+  marketplaceManaged?: boolean;
+  catalogId?: string;
 }
