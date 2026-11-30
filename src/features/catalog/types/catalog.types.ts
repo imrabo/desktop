@@ -15,4 +15,5 @@ export interface InstalledConnector {
   installedAt: string;
   manifest: ConnectorManifest;
   runtimeTools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
+  enabledToolNames: string[];
 }
