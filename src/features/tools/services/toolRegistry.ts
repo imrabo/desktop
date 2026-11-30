@@ -12,6 +12,12 @@ import {
   listDirectoryInputSchema,
   searchWorkspaceInputSchema,
   runAgentInputSchema,
+  listMemoryInputSchema,
+  readMemoryInputSchema,
+  searchMemoriesInputSchema,
+  createMemoryInputSchema,
+  updateMemoryInputSchema,
+  deleteMemoryInputSchema,
 } from "../schemas/tool.schema";
 import type { BuiltinToolDefinition, BuiltinToolSettings, ToolExecutionContext } from "../types/tool.types";
 
@@ -106,6 +112,72 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     availabilityReason: "Available in the installed desktop application.",
     defaultEnabled: true,
     parameters: { type: "object", properties: { query: { type: "string" }, path: { type: "string" }, maxResults: { type: "integer", minimum: 1, maximum: 50 } }, required: ["query"], additionalProperties: false },
+  },
+  {
+    id: "list_memories",
+    name: "List memories",
+    description: "List saved memory documents and their paths.",
+    category: "Memory",
+    permission: "Memory read",
+    available: isTauri(),
+    availabilityReason: "Memory tools require the installed desktop application.",
+    defaultEnabled: true,
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    id: "read_memory",
+    name: "Read memory",
+    description: "Read a saved ImRabo memory document.",
+    category: "Memory",
+    permission: "Memory read",
+    available: isTauri(),
+    availabilityReason: "Memory tools require the installed desktop application.",
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
+  },
+  {
+    id: "search_memories",
+    name: "Search memories",
+    description: "Find matching text across saved memory documents.",
+    category: "Memory",
+    permission: "Memory read",
+    available: isTauri(),
+    availabilityReason: "Memory tools require the installed desktop application.",
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { query: { type: "string" }, maxResults: { type: "integer", minimum: 1, maximum: 50 } }, required: ["query"], additionalProperties: false },
+  },
+  {
+    id: "create_memory",
+    name: "Create memory",
+    description: "Create a new saved ImRabo memory document.",
+    category: "Memory",
+    permission: "Memory write",
+    available: isTauri(),
+    availabilityReason: "Memory tools require the installed desktop application.",
+    defaultEnabled: false,
+    parameters: { type: "object", properties: { title: { type: "string" }, content: { type: "string" } }, required: ["title"], additionalProperties: false },
+  },
+  {
+    id: "update_memory",
+    name: "Update memory",
+    description: "Update the contents of an existing saved memory document.",
+    category: "Memory",
+    permission: "Memory write",
+    available: isTauri(),
+    availabilityReason: "Memory tools require the installed desktop application.",
+    defaultEnabled: false,
+    parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"], additionalProperties: false },
+  },
+  {
+    id: "delete_memory",
+    name: "Delete memory",
+    description: "Delete a saved memory document except the primary MEMORY.md file.",
+    category: "Memory",
+    permission: "Memory write",
+    available: isTauri(),
+    availabilityReason: "Memory tools require the installed desktop application.",
+    defaultEnabled: false,
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
   },
   {
     id: "list_agents",
@@ -423,6 +495,53 @@ export async function executeBuiltinTool(
       const args = searchWorkspaceInputSchema.parse(rawArguments);
       if (!isTauri()) throw new Error("Workspace tools require the installed desktop application.");
       return { matches: await searchWorkspace(args.query, args.path, args.maxResults) };
+    }
+    case "list_memories": {
+      listMemoryInputSchema.parse(rawArguments);
+      if (!isTauri()) throw new Error("Memory tools require the installed desktop application.");
+      const { memoryService } = await import("@/features/memory/services/memoryService");
+      return { memories: await memoryService.list() };
+    }
+    case "read_memory": {
+      const args = readMemoryInputSchema.parse(rawArguments);
+      if (!isTauri()) throw new Error("Memory tools require the installed desktop application.");
+      const { memoryService } = await import("@/features/memory/services/memoryService");
+      return await memoryService.get(args.path);
+    }
+    case "search_memories": {
+      const args = searchMemoriesInputSchema.parse(rawArguments);
+      if (!isTauri()) throw new Error("Memory tools require the installed desktop application.");
+      const { memoryService } = await import("@/features/memory/services/memoryService");
+      const documents = await memoryService.list();
+      const matches = documents
+        .flatMap((document) => document.content.split(/\r?\n/).map((line, index) => ({
+          path: document.path,
+          title: document.title,
+          line: index + 1,
+          text: line.trim(),
+        })))
+        .filter((entry) => entry.text.toLowerCase().includes(args.query.toLowerCase()))
+        .slice(0, args.maxResults);
+      return { matches };
+    }
+    case "create_memory": {
+      const args = createMemoryInputSchema.parse(rawArguments);
+      if (!isTauri()) throw new Error("Memory tools require the installed desktop application.");
+      const { memoryService } = await import("@/features/memory/services/memoryService");
+      return await memoryService.create(args.title, args.content);
+    }
+    case "update_memory": {
+      const args = updateMemoryInputSchema.parse(rawArguments);
+      if (!isTauri()) throw new Error("Memory tools require the installed desktop application.");
+      const { memoryService } = await import("@/features/memory/services/memoryService");
+      return await memoryService.update(args.path, args.content);
+    }
+    case "delete_memory": {
+      const args = deleteMemoryInputSchema.parse(rawArguments);
+      if (!isTauri()) throw new Error("Memory tools require the installed desktop application.");
+      const { memoryService } = await import("@/features/memory/services/memoryService");
+      await memoryService.delete(args.path);
+      return { deleted: true, path: args.path };
     }
     case "list_agents": {
       emptyInputSchema.parse(rawArguments);
