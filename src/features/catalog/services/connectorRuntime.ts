@@ -245,7 +245,7 @@ export async function connectConnector(id: string): Promise<InstalledConnector> 
   const type = manifest.type ?? (manifest.endpoint || manifest.transport ? "mcp" : "api");
   const endpoint = connectorEndpoint(manifest);
   const headers = await authHeaders(item);
-  let runtimeTools: InstalledConnector["runtimeTools"] = [];
+  let runtimeTools: InstalledConnector["runtimeTools"];
 
   if (type === "mcp") {
     const initialized = await mcpRequest(endpoint, headers, 1, "initialize", {
