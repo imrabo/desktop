@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { connectConnector, listInstalledConnectors, saveConnectorSecret, setConnectorEnabled } from "../services/connectorRuntime";
+import { connectConnector, listInstalledConnectors, saveConnectorSecret, setConnectorEnabled, setConnectorToolEnabled } from "../services/connectorRuntime";
 import { fetchCatalog, fetchCatalogManifest, installCatalogItem, listInstalledCatalogItems, uninstallCatalogItem } from "../catalogService";
 import type { CatalogEntry, CatalogKind } from "../types/catalog.types";
 
@@ -63,5 +63,11 @@ export function useCatalog(kind: CatalogKind) {
     onSuccess: refresh,
   });
 
-  return { catalog, installed, connectorConfig, install, uninstall, connect, toggle, saveCredential };
+  const toggleTool = useMutation({
+    mutationFn: ({ connectorId, toolName, enabled }: { connectorId: string; toolName: string; enabled: boolean }) =>
+      setConnectorToolEnabled(connectorId, toolName, enabled),
+    onSuccess: refresh,
+  });
+
+  return { catalog, installed, connectorConfig, install, uninstall, connect, toggle, toggleTool, saveCredential };
 }
