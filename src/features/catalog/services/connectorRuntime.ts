@@ -86,24 +86,72 @@ function resolveTemplate(value: unknown, input: Record<string, unknown>): unknow
   return value;
 }
 
-function validateInput(schema: Record<string, unknown>, args: Record<string, unknown>) {
-  if (schema.type === "object") {
+function validateSchemaValue(schema: Record<string, unknown>, value: unknown, path: string): void {
+  const enumValues = Array.isArray(schema.enum) ? schema.enum : undefined;
+  if (enumValues && !enumValues.some((entry) => Object.is(entry, value))) {
+    throw new Error(`Argument ${path} is not an allowed value.`);
+  }
+
+  const type = schema.type;
+  if (type === "object") {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error(`Argument ${path} must be an object.`);
+    }
+    const objectValue = value as Record<string, unknown>;
     const properties = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
     const required = Array.isArray(schema.required) ? schema.required as string[] : [];
-    for (const key of required) if (args[key] === undefined || args[key] === null) throw new Error(`Missing required argument: ${key}`);
+    for (const key of required) {
+      if (objectValue[key] === undefined || objectValue[key] === null) {
+        throw new Error(`Missing required argument: ${path}.${key}`);
+      }
+    }
     if (schema.additionalProperties === false) {
-      for (const key of Object.keys(args)) if (!(key in properties)) throw new Error(`Unexpected argument: ${key}`);
+      for (const key of Object.keys(objectValue)) {
+        if (!(key in properties)) throw new Error(`Unexpected argument: ${path}.${key}`);
+      }
     }
-    for (const [key, value] of Object.entries(args)) {
-      const property = properties[key];
-      if (!property) continue;
-      if (property.type === "string" && typeof value !== "string") throw new Error(`Argument ${key} must be a string.`);
-      if (property.type === "integer" && !Number.isInteger(value)) throw new Error(`Argument ${key} must be an integer.`);
-      if (property.type === "number" && typeof value !== "number") throw new Error(`Argument ${key} must be a number.`);
-      if (typeof value === "string" && typeof property.maxLength === "number" && value.length > property.maxLength) throw new Error(`Argument ${key} exceeds its maximum length.`);
-      if (typeof value === "string" && typeof property.minLength === "number" && value.length < property.minLength) throw new Error(`Argument ${key} is too short.`);
+    for (const [key, child] of Object.entries(objectValue)) {
+      const childSchema = properties[key];
+      if (childSchema) validateSchemaValue(childSchema, child, `${path}.${key}`);
     }
+    return;
   }
+
+  if (type === "array") {
+    if (!Array.isArray(value)) throw new Error(`Argument ${path} must be an array.`);
+    if (typeof schema.minItems === "number" && value.length < schema.minItems) throw new Error(`Argument ${path} has too few items.`);
+    if (typeof schema.maxItems === "number" && value.length > schema.maxItems) throw new Error(`Argument ${path} has too many items.`);
+    if (schema.items && typeof schema.items === "object") {
+      value.forEach((item, index) => validateSchemaValue(schema.items as Record<string, unknown>, item, `${path}[${index}]`));
+    }
+    return;
+  }
+
+  if (type === "string") {
+    if (typeof value !== "string") throw new Error(`Argument ${path} must be a string.`);
+    if (typeof schema.minLength === "number" && value.length < schema.minLength) throw new Error(`Argument ${path} is too short.`);
+    if (typeof schema.maxLength === "number" && value.length > schema.maxLength) throw new Error(`Argument ${path} exceeds its maximum length.`);
+    return;
+  }
+
+  if (type === "integer") {
+    if (typeof value !== "number" || !Number.isInteger(value)) throw new Error(`Argument ${path} must be an integer.`);
+  } else if (type === "number") {
+    if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`Argument ${path} must be a finite number.`);
+  } else if (type === "boolean") {
+    if (typeof value !== "boolean") throw new Error(`Argument ${path} must be a boolean.`);
+  } else if (type && type !== "null") {
+    throw new Error(`Argument ${path} uses an unsupported schema type.`);
+  }
+
+  if (typeof value === "number") {
+    if (typeof schema.minimum === "number" && value < schema.minimum) throw new Error(`Argument ${path} is below its minimum.`);
+    if (typeof schema.maximum === "number" && value > schema.maximum) throw new Error(`Argument ${path} exceeds its maximum.`);
+  }
+}
+
+function validateInput(schema: Record<string, unknown>, args: Record<string, unknown>): void {
+  validateSchemaValue(schema, args, "arguments");
 }
 
 function isPrivateOrLocalHost(hostname: string): boolean {
@@ -329,7 +377,18 @@ export async function executeConnectorTool(name: string, rawArguments: string): 
   Object.entries(query).forEach(([key, value]) => url.searchParams.set(key, String(value)));
   const staticHeaders = resolveTemplate(rawTool.headers ?? {}, args) as Record<string, unknown>;
   const requestHeaders: Record<string, string> = { Accept: "application/json", ...headers };
-  Object.entries(staticHeaders).forEach(([key, value]) => { if (typeof value === "string" && !/authorization|cookie/i.test(key)) requestHeaders[key] = value; });
+  Object.entries(staticHeaders).forEach(([key, value]) => {
+    const forbidden = /^(authorization|proxy-authorization|cookie|set-cookie|host|origin|referer|user-agent|connection|content-length|sec-|access-control-)/i;
+    if (
+      /^[A-Za-z0-9-]{1,80}$/.test(key) &&
+      !forbidden.test(key) &&
+      typeof value === "string" &&
+      value.length <= 2_048 &&
+      !/[\r\n]/.test(value)
+    ) {
+      requestHeaders[key] = value;
+    }
+  });
   const body = resolveTemplate(rawTool.bodyTemplate, args);
   const response = await fetch(url, {
     method,
