@@ -1,14 +1,29 @@
+import { z } from "zod";
 import type { Agent } from "../types/agent.types";
 
-export function isAgent(value: unknown): value is Agent {
-  if (!value || typeof value !== "object") return false;
-  const agent = value as Record<string, unknown>;
+export const agentSchema = z.object({
+  id: z.string().min(1).max(128),
+  name: z.string().min(1).max(100),
+  description: z.string().max(10_000),
+  model: z.string().min(1).max(200),
+  enabledTools: z.array(z.string().min(1).max(128)).default([]),
+  enabled: z.boolean().optional(),
+  instructions: z.string().max(20_000).optional(),
+  capabilities: z.array(z.string()).optional(),
+  requiredConnectorIds: z.array(z.string()).optional(),
+  optionalConnectorIds: z.array(z.string()).optional(),
+  builtinDependencies: z.array(z.string()).optional(),
+  memoryMode: z.enum(["shared", "isolated", "hybrid"]).optional(),
+  maxIterations: z.number().int().min(1).max(100).optional(),
+  maxDelegationDepth: z.number().int().min(0).max(5).optional(),
+  timeoutSeconds: z.number().int().min(5).max(600).optional(),
+  version: z.string().optional(),
+  marketplaceManaged: z.boolean().optional(),
+  catalogId: z.string().optional(),
+});
 
-  return (
-    typeof agent.id === "string" &&
-    typeof agent.name === "string" &&
-    typeof agent.description === "string" &&
-    typeof agent.model === "string" &&
-    Array.isArray(agent.enabledTools)
-  );
+export type AgentSchema = z.infer<typeof agentSchema>;
+
+export function isAgent(value: unknown): value is Agent {
+  return agentSchema.safeParse(value).success;
 }

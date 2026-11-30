@@ -50,7 +50,46 @@ fn validate_relative_path(raw: &str) -> Result<PathBuf, String> {
 }
 
 fn resolve(app: &AppHandle, relative: &str) -> Result<PathBuf, String> {
-    Ok(workspace_path(app)?.join(validate_relative_path(relative)?))
+    let root = workspace_path(app)?
+        .canonicalize()
+        .map_err(|error| format!("Unable to resolve workspace root: {error}"))?;
+    let relative = validate_relative_path(relative)?;
+    let mut candidate = root.clone();
+
+    // Resolve every existing path component and reject symlinks that escape
+    // the managed workspace. This protects read/write/list/delete commands
+    // used by AI tools from following a workspace symlink to arbitrary files.
+    for component in relative.components() {
+        match component {
+            std::path::Component::Normal(part) => candidate.push(part),
+            std::path::Component::CurDir => continue,
+            _ => return Err("Invalid workspace path.".into()),
+        }
+
+        match fs::symlink_metadata(&candidate) {
+            Ok(_) => {
+                candidate = candidate
+                    .canonicalize()
+                    .map_err(|error| format!("Unable to resolve workspace path: {error}"))?;
+                if !candidate.starts_with(&root) {
+                    return Err(
+                        "Workspace paths cannot resolve outside the managed workspace.".into(),
+                    );
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                // The remaining path may be created by the write operation.
+                // All existing ancestors have already been canonicalized.
+            }
+            Err(error) => return Err(format!("Unable to inspect workspace path: {error}")),
+        }
+    }
+
+    if !candidate.starts_with(&root) {
+        return Err("Workspace paths cannot resolve outside the managed workspace.".into());
+    }
+
+    Ok(candidate)
 }
 
 #[tauri::command]

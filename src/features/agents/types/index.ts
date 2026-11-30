@@ -13,7 +13,7 @@ export interface Agent {
   maxRegistrations: number;
   registrationsCount: number;
   waitlistCount: number;
-  status: 'Active' | 'Cancelled';
+  status: "Active" | "Cancelled";
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,7 +23,7 @@ export interface AgentRegistration {
   agentId: string;
   userId: string;
   userName: string;
-  status: 'Confirmed' | 'Cancelled';
+  status: "Confirmed" | "Cancelled";
   createdAt: Date;
 }
 
@@ -41,3 +41,5 @@ export interface AgentCategory {
   name: string;
   color: string;
 }
+
+export type { Agent as SubAgent } from "./agent.types";

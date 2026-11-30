@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Command as CommandIcon, Moon, Search, Sun, User } from "lucide-react"
+import { Moon, Search, Sun, User } from "lucide-react"
 import { Outlet, useLocation, useNavigate } from "react-router-dom"
 
 import { AppSidebar } from "@/components/app-sidebar"
