@@ -1,10 +1,13 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
-import { readJson, writeJson } from "@/core/storage/json-store";
-import { connectorManifestSchema } from "../schemas/catalog.schema";
-import type { ConnectorManifest, InstalledConnector } from "../types/catalog.types";
-
 const KEY = "catalog-connectors";
-const RAW_BASE = "https://raw.githubusercontent.com/imrabo/connectors/main/";\n\nexport function getConnectorSecretRef(manifest: ConnectorManifest): string {\n  const auth = (manifest.auth ?? manifest.authentication ?? {}) as Record<string, unknown>;\n  const ref = typeof auth.secretRef === "string" ? auth.secretRef : `imrabo.connector.${manifest.id}`;\n  if (!/^[a-zA-Z0-9._-]{1,120}$/.test(ref)) throw new Error("Connector secret reference is invalid.");\n  return ref;\n}
+
+export function getConnectorSecretRef(manifest: ConnectorManifest): string {
+  const auth = (manifest.auth ?? manifest.authentication ?? {}) as Record<string, unknown>;
+  const ref = typeof auth.secretRef === "string" ? auth.secretRef : `imrabo.connector.${manifest.id}`;
+  if (!/^[a-zA-Z0-9._-]{1,120}$/.test(ref)) {
+    throw new Error("Connector secret reference is invalid.");
+  }
+  return ref;
+}
 
 async function getSecret(key: string): Promise<string | null> {
   if (!isTauri()) return null;
@@ -53,8 +56,7 @@ export async function uninstallConnector(id: string): Promise<void> {
   const items = await listInstalledConnectors();
   const item = items.find((entry) => entry.id === id);
   if (item) {
-    const auth = (item.manifest.auth ?? item.manifest.authentication ?? {}) as Record<string, unknown>;
-    const secretRef = typeof auth.secretRef === "string" ? auth.secretRef : `imrabo.connector.${id}`;
+    const secretRef = getConnectorSecretRef(item.manifest);
     if (isTauri()) await invoke("delete_secret", { key: secretRef }).catch(() => undefined);
   }
   await persistConnectors(items.filter((entry) => entry.id !== id));
@@ -90,14 +92,50 @@ function validateInput(schema: Record<string, unknown>, args: Record<string, unk
   }
 }
 
+function isPrivateOrLocalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host === "::" ||
+    host === "::1" ||
+    host.startsWith("fc") ||
+    host.startsWith("fd") ||
+    host.startsWith("fe80:")
+  ) return true;
+
+  const octets = host.split(".").map(Number);
+  if (octets.length === 4 && octets.every((part) => Number.isInteger(part) && part >= 0 && part <= 255)) {
+    const [first, second] = octets;
+    return first === 0 || first === 10 || first === 127 ||
+      (first === 169 && second === 254) ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 192 && second === 168) ||
+      (first === 100 && second >= 64 && second <= 127);
+  }
+  // Reject IPv6 literals conservatively: their address scope cannot be checked
+  // reliably from the renderer without a native DNS/IP validation boundary.
+  return host.includes(":");
+}
+
 function connectorEndpoint(manifest: ConnectorManifest): string {
   const connection = manifest.connection as Record<string, unknown> | undefined;
   const endpoint = manifest.endpoint ?? connection?.endpoint;
   const baseUrl = connection?.baseUrl;
   const raw = typeof endpoint === "string" ? endpoint : typeof baseUrl === "string" ? baseUrl : "";
-  const url = new URL(raw);
-  if (url.protocol !== "https:" || !url.hostname || url.username || url.password) throw new Error("Connectors must use an absolute HTTPS endpoint.");
-  if (["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase())) throw new Error("Loopback connector endpoints are not allowed.");
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("Connector requires an absolute HTTPS endpoint.");
+  }
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password) {
+    throw new Error("Connectors must use an absolute HTTPS endpoint without embedded credentials.");
+  }
+  if (isPrivateOrLocalHost(url.hostname)) {
+    throw new Error("Local, private-network, and link-local connector endpoints are not allowed.");
+  }
   return url.toString();
 }
 
