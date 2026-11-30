@@ -1,0 +1,258 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { readJson, writeJson } from "@/core/storage/json-store";
+import { connectorManifestSchema } from "../schemas/catalog.schema";
+import type { ConnectorManifest, InstalledConnector } from "../types/catalog.types";
+
+const KEY = "catalog-connectors";
+const RAW_BASE = "https://raw.githubusercontent.com/imrabo/connectors/main/";
+
+async function getSecret(key: string): Promise<string | null> {
+  if (!isTauri()) return null;
+  return invoke<string | null>("get_secret", { key });
+}
+export async function saveConnectorSecret(key: string, value: string): Promise<void> {
+  if (!isTauri()) throw new Error("Connector credentials can only be saved in the installed desktop application.");
+  if (!value.trim()) throw new Error("Credential cannot be empty.");
+  await invoke("set_secret", { key, value });
+}
+export async function listInstalledConnectors(): Promise<InstalledConnector[]> {
+  const stored = await readJson<unknown[]>(KEY, []);
+  return stored.map((raw) => {
+    const value = raw as Record<string, unknown>;
+    // Migrate manifests installed by the previous catalog implementation.
+    const manifest = connectorManifestSchema.parse((value.manifest ?? value));
+    return {
+      id: manifest.id,
+      name: manifest.name,
+      description: manifest.description ?? "",
+      category: typeof value.category === "string" ? value.category : "Other",
+      version: manifest.version ?? "1.0.0",
+      enabled: typeof value.enabled === "boolean" ? value.enabled : false,
+      connected: typeof value.connected === "boolean" ? value.connected : false,
+      installedAt: typeof value.installedAt === "string" ? value.installedAt : new Date().toISOString(),
+      manifest,
+      runtimeTools: Array.isArray(value.runtimeTools) ? value.runtimeTools as InstalledConnector["runtimeTools"] : [],
+    };
+  });
+}
+async function persistConnectors(items: InstalledConnector[]) { await writeJson(KEY, items); }
+
+export async function installConnector(manifestInput: ConnectorManifest, category = "Other"): Promise<InstalledConnector> {
+  const manifest = connectorManifestSchema.parse(manifestInput);
+  const items = await listInstalledConnectors();
+  const item: InstalledConnector = {
+    id: manifest.id, name: manifest.name, description: manifest.description ?? "",
+    category, version: manifest.version ?? "1.0.0", enabled: false, connected: false,
+    installedAt: new Date().toISOString(), manifest, runtimeTools: [],
+  };
+  await persistConnectors([...items.filter((entry) => entry.id !== item.id), item]);
+  return item;
+}
+
+export async function uninstallConnector(id: string): Promise<void> {
+  const items = await listInstalledConnectors();
+  const item = items.find((entry) => entry.id === id);
+  if (item) {
+    const auth = (item.manifest.auth ?? item.manifest.authentication ?? {}) as Record<string, unknown>;
+    const secretRef = typeof auth.secretRef === "string" ? auth.secretRef : `imrabo.connector.${id}`;
+    if (isTauri()) await invoke("delete_secret", { key: secretRef }).catch(() => undefined);
+  }
+  await persistConnectors(items.filter((entry) => entry.id !== id));
+}
+
+function resolveTemplate(value: unknown, input: Record<string, unknown>): unknown {
+  if (typeof value === "string") return value.replace(/\{\{input\.([\w.-]+)\}\}/g, (_match, key: string) => {
+    const result = key.split(".").reduce<unknown>((current, part) => current && typeof current === "object" ? (current as Record<string, unknown>)[part] : undefined, input);
+    return result === undefined || result === null ? "" : String(result);
+  });
+  if (Array.isArray(value)) return value.map((entry) => resolveTemplate(entry, input));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, child]) => [key, resolveTemplate(child, input)]));
+  return value;
+}
+
+function validateInput(schema: Record<string, unknown>, args: Record<string, unknown>) {
+  if (schema.type === "object") {
+    const properties = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
+    const required = Array.isArray(schema.required) ? schema.required as string[] : [];
+    for (const key of required) if (args[key] === undefined || args[key] === null) throw new Error(`Missing required argument: ${key}`);
+    if (schema.additionalProperties === false) {
+      for (const key of Object.keys(args)) if (!(key in properties)) throw new Error(`Unexpected argument: ${key}`);
+    }
+    for (const [key, value] of Object.entries(args)) {
+      const property = properties[key];
+      if (!property) continue;
+      if (property.type === "string" && typeof value !== "string") throw new Error(`Argument ${key} must be a string.`);
+      if (property.type === "integer" && !Number.isInteger(value)) throw new Error(`Argument ${key} must be an integer.`);
+      if (property.type === "number" && typeof value !== "number") throw new Error(`Argument ${key} must be a number.`);
+      if (typeof value === "string" && typeof property.maxLength === "number" && value.length > property.maxLength) throw new Error(`Argument ${key} exceeds its maximum length.`);
+      if (typeof value === "string" && typeof property.minLength === "number" && value.length < property.minLength) throw new Error(`Argument ${key} is too short.`);
+    }
+  }
+}
+
+function connectorEndpoint(manifest: ConnectorManifest): string {
+  const connection = manifest.connection as Record<string, unknown> | undefined;
+  const endpoint = manifest.endpoint ?? connection?.endpoint;
+  const baseUrl = connection?.baseUrl;
+  const raw = typeof endpoint === "string" ? endpoint : typeof baseUrl === "string" ? baseUrl : "";
+  const url = new URL(raw);
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password) throw new Error("Connectors must use an absolute HTTPS endpoint.");
+  if (["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase())) throw new Error("Loopback connector endpoints are not allowed.");
+  return url.toString();
+}
+
+async function authHeaders(item: InstalledConnector): Promise<Record<string, string>> {
+  const auth = (item.manifest.auth ?? item.manifest.authentication ?? {}) as Record<string, unknown>;
+  const type = String(auth.type ?? "none");
+  if (type === "none") return {};
+  if (!["bearer", "apiKey"].includes(type)) throw new Error(`Connector authentication type "${type}" is not supported by desktop yet.`);
+  const secretRef = typeof auth.secretRef === "string" ? auth.secretRef : `imrabo.connector.${item.id}`;
+  const secret = await getSecret(secretRef);
+  if (!secret) throw new Error(`Configure credentials for ${item.name} before connecting.`);
+  if (type === "bearer") return { Authorization: `Bearer ${secret}` };
+  const headerName = typeof auth.name === "string" ? auth.name : "X-API-Key";
+  if (!/^[A-Za-z0-9-]{1,80}$/.test(headerName)) throw new Error("Connector API-key header name is invalid.");
+  return { [headerName]: secret };
+}
+
+function parseSseOrJson(text: string): Record<string, unknown> {
+  const dataLine = text.split(/\r?\n/).find((line) => line.startsWith("data:"));
+  const jsonText = dataLine ? dataLine.slice(5).trim() : text.trim();
+  const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+  if (parsed.error) throw new Error(String((parsed.error as Record<string, unknown>).message ?? "MCP request failed."));
+  return parsed;
+}
+
+async function mcpRequest(endpoint: string, headers: Record<string, string>, id: number, method: string, params: Record<string, unknown> = {}, sessionId?: string) {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    redirect: "error",
+    headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", ...headers, ...(sessionId ? { "mcp-session-id": sessionId } : {}) },
+    body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error(`MCP ${method} failed (${response.status}).`);
+  const session = response.headers.get("mcp-session-id") ?? sessionId;
+  const text = await response.text();
+  return { data: parseSseOrJson(text), session };
+}
+
+export async function connectConnector(id: string): Promise<InstalledConnector> {
+  const items = await listInstalledConnectors();
+  const item = items.find((entry) => entry.id === id);
+  if (!item) throw new Error("Installed connector not found.");
+  const manifest = item.manifest;
+  const type = manifest.type ?? (manifest.endpoint || manifest.transport ? "mcp" : "api");
+  const endpoint = connectorEndpoint(manifest);
+  const headers = await authHeaders(item);
+  let runtimeTools: InstalledConnector["runtimeTools"] = [];
+
+  if (type === "mcp") {
+    const initialized = await mcpRequest(endpoint, headers, 1, "initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "ImRabo Desktop", version: "0.1.6" },
+    });
+    await fetch(endpoint, {
+      method: "POST",
+      redirect: "error",
+      headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", ...headers, ...(initialized.session ? { "mcp-session-id": initialized.session } : {}) },
+      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const listed = await mcpRequest(endpoint, headers, 2, "tools/list", {}, initialized.session);
+    const result = listed.data.result as Record<string, unknown> | undefined;
+    const tools = Array.isArray(result?.tools) ? result!.tools as Array<Record<string, unknown>> : [];
+    runtimeTools = tools.map((tool) => ({
+      name: String(tool.name),
+      description: String(tool.description ?? ""),
+      inputSchema: (tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} }) as Record<string, unknown>,
+    }));
+    item.manifest = { ...manifest, _mcpSessionId: initialized.session ?? null } as ConnectorManifest;
+  } else if (type === "api") {
+    const tools = manifest.tools ?? [];
+    if (!tools.length) throw new Error("API connector manifest does not declare tools.");
+    runtimeTools = tools.map((tool) => ({
+      name: String(tool.name),
+      description: String(tool.description ?? manifest.description ?? ""),
+      inputSchema: (tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} }) as Record<string, unknown>,
+    }));
+  } else {
+    throw new Error(`Connector type "${type}" is not supported.`);
+  }
+
+  const updated = { ...item, connected: true, enabled: true, runtimeTools };
+  await persistConnectors(items.map((entry) => entry.id === id ? updated : entry));
+  return updated;
+}
+
+export async function setConnectorEnabled(id: string, enabled: boolean): Promise<InstalledConnector> {
+  const items = await listInstalledConnectors();
+  const item = items.find((entry) => entry.id === id);
+  if (!item) throw new Error("Installed connector not found.");
+  if (enabled && !item.connected) throw new Error("Connect the connector before enabling its tools.");
+  const updated = { ...item, enabled };
+  await persistConnectors(items.map((entry) => entry.id === id ? updated : entry));
+  return updated;
+}
+
+export async function getConnectorToolDefinitions() {
+  const items = await listInstalledConnectors();
+  return items.filter((item) => item.enabled && item.connected).flatMap((item) =>
+    item.runtimeTools.map((tool) => ({
+      type: "function" as const,
+      function: {
+        name: `${item.id}__${tool.name}`,
+        description: tool.description || `Use ${tool.name} from ${item.name}.`,
+        parameters: tool.inputSchema,
+      },
+    })),
+  );
+}
+
+export async function executeConnectorTool(name: string, rawArguments: string): Promise<string> {
+  const separator = name.indexOf("__");
+  if (separator < 1) throw new Error("Invalid connector tool name.");
+  const id = name.slice(0, separator);
+  const toolName = name.slice(separator + 2);
+  const item = (await listInstalledConnectors()).find((entry) => entry.id === id);
+  if (!item || !item.enabled || !item.connected) throw new Error("Connector is disabled or disconnected.");
+  const args = JSON.parse(rawArguments || "{}") as Record<string, unknown>;
+  const declared = item.runtimeTools.find((tool) => tool.name === toolName);
+  if (!declared) throw new Error("Connector tool is not declared by the installed manifest.");
+  validateInput(declared.inputSchema, args);
+  const endpoint = connectorEndpoint(item.manifest);
+  const headers = await authHeaders(item);
+  const type = item.manifest.type ?? (item.manifest.endpoint || item.manifest.transport ? "mcp" : "api");
+
+  if (type === "mcp") {
+    const sessionId = (item.manifest as Record<string, unknown>)._mcpSessionId;
+    const result = await mcpRequest(endpoint, headers, Date.now(), "tools/call", { name: toolName, arguments: args }, typeof sessionId === "string" ? sessionId : undefined);
+    return JSON.stringify(result.data.result ?? result.data).slice(0, 20_000);
+  }
+
+  const rawTool = (item.manifest.tools ?? []).find((tool) => tool.name === toolName);
+  if (!rawTool) throw new Error("API tool configuration is missing.");
+  const method = String(rawTool.method ?? "GET").toUpperCase();
+  if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method)) throw new Error("HTTP method is not permitted.");
+  const base = new URL(endpoint);
+  const path = String(rawTool.path ?? "/");
+  const url = new URL(path, base);
+  if (url.origin !== base.origin || url.protocol !== "https:") throw new Error("Connector tool path escapes its configured HTTPS origin.");
+  const query = resolveTemplate(rawTool.queryParams ?? {}, args) as Record<string, unknown>;
+  Object.entries(query).forEach(([key, value]) => url.searchParams.set(key, String(value)));
+  const staticHeaders = resolveTemplate(rawTool.headers ?? {}, args) as Record<string, unknown>;
+  const requestHeaders: Record<string, string> = { Accept: "application/json", ...headers };
+  Object.entries(staticHeaders).forEach(([key, value]) => { if (typeof value === "string" && !/authorization|cookie/i.test(key)) requestHeaders[key] = value; });
+  const body = resolveTemplate(rawTool.bodyTemplate, args);
+  const response = await fetch(url, {
+    method,
+    redirect: "error",
+    headers: requestHeaders,
+    ...(method === "GET" || method === "DELETE" ? {} : { body: JSON.stringify(body ?? args), headers: { ...requestHeaders, "Content-Type": "application/json" } }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`${item.name} tool ${toolName} failed (${response.status}): ${text.slice(0, 500)}`);
+  return text.slice(0, 20_000);
+}
