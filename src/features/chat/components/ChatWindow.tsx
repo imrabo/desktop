@@ -1,17 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { MessageList } from "./MessageList"
 import { ChatInput } from "./ChatInput"
 import { useChat } from "../hooks/useChat"
 import { useProviders } from "@/features/providers/hooks/useProviders"
 import { useConversationState } from "../hooks/useConversationState"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import {
   Dialog,
   DialogContent,
@@ -37,17 +30,11 @@ export function ChatWindow() {
   const { messages, isSending, error, send, stop, retry, ready } =
     useChat(conversationId)
   const { activeProvider } = useProviders()
-  const { conversations, projects, assignConversation } = useConversationState()
+  const { conversations } = useConversationState()
   const [sourceMessage, setSourceMessage] = useState<ChatMessage | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const shouldStickToBottom = useRef(true)
-  const activeConversation = useMemo(
-    () =>
-      conversations.find((item) => item.id === conversationId) ??
-      conversations.find((item) => item.messages.length > 0),
-    [conversations, conversationId]
-  )
   const sources = sourceMessage ? getSources(sourceMessage) : []
 
   useEffect(() => {
