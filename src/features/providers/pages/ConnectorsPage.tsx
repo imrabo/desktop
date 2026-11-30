@@ -1,3 +1,4 @@
+import { CatalogPanel } from "@/features/catalog/CatalogPanel";
 import React, { useMemo, useState } from "react"
 import { Plug, Plus } from "lucide-react"
 
@@ -87,6 +88,7 @@ export const ConnectorsPage: React.FC = () => {
   return (
     <main className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-7xl space-y-6 p-6 md:p-8">
+        <CatalogPanel kind="connectors" />
         {/* Page Header */}
         <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>

@@ -6,6 +6,7 @@ import {
   MessageSquare,
   Plug,
   Settings2,
+  Wrench,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
@@ -26,6 +27,7 @@ const navigation = [
   { title: "Connectors", url: "/connectors", icon: Plug },
   { title: "Sub-agents", url: "/agents", icon: Layers3 },
   { title: "Projects", url: "/projects", icon: Folder },
+  { title: "Tools", url: "/tools", icon: Wrench },
 ];
 
 export function AppSidebar({ ...props }) {

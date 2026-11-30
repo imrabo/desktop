@@ -27,3 +27,9 @@
 :root[data-reduced-motion="true"] *, :root[data-reduced-motion="true"] *::before, :root[data-reduced-motion="true"] *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 .leaflet-container { z-index: 0; border-radius: 0.75rem; }
 * { scrollbar-width: thin; scrollbar-color: color-mix(in oklch, var(--muted-foreground) 28%, transparent) transparent; }
+
+:root[data-radius="sharp"] { --radius: 0rem; }
+:root[data-radius="default"] { --radius: 0.625rem; }
+:root[data-radius="soft"] { --radius: 0.875rem; }
+:root[data-radius="round"] { --radius: 1.25rem; }
+:root[data-radius="pill"] { --radius: 1.75rem; }

@@ -1,3 +1,4 @@
+import { CatalogPanel } from "@/features/catalog/CatalogPanel";
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, Play, Bot, Search } from "lucide-react"
@@ -157,6 +158,7 @@ export default function AgentsPage() {
   return (
     <main className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-7xl space-y-6 p-6 md:p-8">
+        <CatalogPanel kind="agents" />
         {/* Page Header */}
         <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
