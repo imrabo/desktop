@@ -7,14 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { isTauri } from "@tauri-apps/api/core";
 import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, type WorkspaceEntry } from "@/core/storage/tauri-filesystem";
-import { useBuiltinTools, useSetBuiltinToolEnabled } from "../hooks/useBuiltinTools";
+import { useTools, useSetToolEnabled } from "../hooks/useTools";
 import { ToolCard, ToolDetailsDialog } from "../components";
 import type { BuiltinToolDefinition } from "../types/tool.types";
 
 export default function ToolsPage() {
   const native = isTauri();
-  const { data: tools = [], isLoading: toolsLoading, error: toolsError } = useBuiltinTools();
-  const setEnabled = useSetBuiltinToolEnabled();
+  const { data: tools = [], isLoading: toolsLoading, error: toolsError } = useTools();
+  const setEnabled = useSetToolEnabled();
   const [search, setSearch] = useState("");
   const [selectedTool, setSelectedTool] = useState<BuiltinToolDefinition | null>(null);
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
