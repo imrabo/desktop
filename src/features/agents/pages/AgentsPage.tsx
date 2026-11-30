@@ -231,7 +231,7 @@ export default function AgentsPage() {
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Select value={selectedRunAgent} onValueChange={setSelectedRunAgent}>
+            <Select value={selectedRunAgent} onValueChange={(value) => { if (value) setSelectedRunAgent(value); }}>
               <SelectTrigger><SelectValue placeholder="Select an agent" /></SelectTrigger>
               <SelectContent>
                 {agents.filter((agent) => agent.enabled !== false).map((agent) => (
