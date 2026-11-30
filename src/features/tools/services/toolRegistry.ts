@@ -179,6 +179,65 @@ export async function setBuiltinToolEnabled(id: string, enabled: boolean): Promi
   return updated.find((item) => item.id === id)!;
 }
 
+export async function listAllTools(): Promise<BuiltinToolDefinition[]> {
+  const [builtins, connectors] = await Promise.all([
+    listBuiltinTools(),
+    import("@/features/catalog/services/connectorRuntime").then((module) => module.listInstalledConnectors()),
+  ]);
+
+  const connectorTools: BuiltinToolDefinition[] = connectors.flatMap((connector) =>
+    connector.runtimeTools.map((tool) => ({
+      id: `${connector.id}__${tool.name}`,
+      name: `${connector.name}: ${tool.name}`,
+      description: tool.description || `Use ${tool.name} from ${connector.name}.`,
+      category: "Connectors" as const,
+      permission: `Connector: ${connector.name}`,
+      available: connector.connected,
+      availabilityReason: connector.connected ? undefined : "Connect this connector from the Connectors page first.",
+      defaultEnabled: false,
+      enabled: connector.connected && connector.enabled && connector.enabledToolNames.includes(tool.name),
+      parameters: tool.inputSchema,
+      source: "connector" as const,
+      connectorId: connector.id,
+      connectorToolName: tool.name,
+    })),
+  );
+
+  return [...builtins.map((tool) => ({ ...tool, source: "builtin" as const })), ...connectorTools];
+}
+
+export async function setToolEnabled(id: string, enabled: boolean): Promise<BuiltinToolDefinition> {
+  const builtin = toolCatalog.find((tool) => tool.id === id);
+  if (builtin) {
+    const updated = await setBuiltinToolEnabled(id, enabled);
+    return { ...updated, source: "builtin" };
+  }
+
+  const separator = id.indexOf("__");
+  if (separator < 1) throw new Error(`Unknown tool: ${id}`);
+  const connectorId = id.slice(0, separator);
+  const toolName = id.slice(separator + 2);
+  const { setConnectorToolEnabled } = await import("@/features/catalog/services/connectorRuntime");
+  const updated = await setConnectorToolEnabled(connectorId, toolName, enabled);
+  const tool = updated.runtimeTools.find((item) => item.name === toolName);
+  if (!tool) throw new Error("Connector tool was not found after updating its state.");
+
+  return {
+    id,
+    name: `${updated.name}: ${tool.name}`,
+    description: tool.description,
+    category: "Connectors",
+    permission: `Connector: ${updated.name}`,
+    available: updated.connected,
+    enabled: updated.connected && updated.enabled && updated.enabledToolNames.includes(tool.name),
+    defaultEnabled: false,
+    parameters: tool.inputSchema,
+    source: "connector",
+    connectorId,
+    connectorToolName: toolName,
+  };
+}
+
 export async function getEnabledToolDefinitions(
   allowlist?: string[],
   options: { allowAgentDelegation?: boolean } = {},
