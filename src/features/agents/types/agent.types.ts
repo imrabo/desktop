@@ -12,6 +12,7 @@ export interface Agent {
   builtinDependencies?: string[];
   memoryMode?: "shared" | "isolated" | "hybrid";
   maxIterations?: number;
+  maxDelegationDepth?: number;
   timeoutSeconds?: number;
   version?: string;
   marketplaceManaged?: boolean;
