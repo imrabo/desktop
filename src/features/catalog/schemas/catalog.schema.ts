@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const catalogEntrySchema = z.object({
-  id: z.string().min(1).max(128),
+  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(128),
   name: z.string().min(1).max(120),
   description: z.string().default(""),
   category: z.string().optional(),
@@ -11,7 +11,7 @@ export const catalogEntrySchema = z.object({
 }).passthrough();
 
 export const connectorManifestSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   name: z.string().min(1),
   description: z.string().optional(),
   version: z.string().optional(),
