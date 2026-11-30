@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, Cpu, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ export default function ModelProfileDetailPage() {
   const profileQuery = useQuery({ queryKey: ["model-profile", existingId], queryFn: () => getModelProfile(existingId!), enabled: !!existingId });
   const profiles = useModels();
   const providersQuery = useQuery({ queryKey: ["providers"], queryFn: listProviders });
-  const { settings, update: updateSettings } = useSettings();
+  const { settings } = useSettings();
   const mutations = useModelMutations();
 
   const [providerId, setProviderId] = useState("");

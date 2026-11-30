@@ -50,7 +50,7 @@ export default function SubAgentDetailPage() {
     setStatus("Sub-agent is now selected for new chat requests.");
   }
 
-  if (catalog.isLoading || installed.isLoading || models.isLoading) return <main className="flex h-full items-center justify-center"><p className="text-sm text-muted-foreground">Loading sub-agent...</p></main>;
+  if (catalog.isLoading || installed.isLoading) return <main className="flex h-full items-center justify-center"><p className="text-sm text-muted-foreground">Loading sub-agent...</p></main>;
   if (!entry) return <main className="p-8"><p role="alert" className="text-sm text-destructive">Sub-agent not found in the official registry.</p><Button className="mt-4" variant="outline" onClick={() => navigate("/sub-agents")}>Back to sub-agents</Button></main>;
 
   const spec = manifest as (typeof manifest & {
