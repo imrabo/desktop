@@ -170,7 +170,7 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
     ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {}),
   };
   const apiMessages = toApiMessages(input.history);
-  const availableTools = await getEnabledToolDefinitions(input.toolAllowlist);
+  const availableTools = await getEnabledToolDefinitions(input.toolAllowlist, { allowAgentDelegation: input.allowAgentDelegation });
   let latestUsage: StreamResult["usage"] = {};
   let accumulatedContent = "";
   const maxToolRounds = 4;
