@@ -16,7 +16,7 @@ export function useCatalog(kind: CatalogKind) {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["installed-catalog", kind] }),
       client.invalidateQueries({ queryKey: ["installed-connectors"] }),
-      client.invalidateQueries({ queryKey: ["builtin-tools"] }),
+      client.invalidateQueries({ queryKey: ["builtin-tools"] }),\n      ...(kind === "agents" ? [client.invalidateQueries({ queryKey: ["agents"] })] : []),
     ]);
   };
   const install = useMutation({
