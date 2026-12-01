@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   listAgents: vi.fn(),
   getAgent: vi.fn(),
   runAgent: vi.fn(),
+  initializeWorkspace: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true }));
@@ -40,6 +41,7 @@ vi.mock("@/core/storage/tauri-filesystem", () => ({
   copyWorkspaceFile: mocks.copyWorkspaceFile,
   moveWorkspaceFile: mocks.moveWorkspaceFile,
   getWorkspaceFileMetadata: mocks.getWorkspaceFileMetadata,
+  initializeWorkspace: mocks.initializeWorkspace,
 }));
 vi.mock("@/features/memory/services/memoryService", () => ({
   memoryService: {
@@ -69,6 +71,15 @@ import {
 } from "./toolRegistry";
 
 const entries = [
+
+  { id: "unit_converter", args: { value: 1000, from: "m", to: "km" }, expected: { value: 1, from: "m", to: "km" } },
+  { id: "timezone_converter", args: { dateTime: "2026-12-01T00:00:00Z", timeZone: "Asia/Kolkata" }, check: (result: unknown) => { expect((result as { iso: string }).iso).toBe("2026-12-01T00:00:00.000Z"); expect((result as { timeZone: string }).timeZone).toBe("Asia/Kolkata"); } },
+  { id: "parse_csv", args: { csv: 'name,quote\nImRabo,"Hello, world"' }, expected: { header: ["name", "quote"], rows: [["ImRabo", "Hello, world"]], rowCount: 1 } },
+  { id: "get_workspace_info", args: {}, expected: { root: "C:/ImRabo/workspace", memory: "C:/ImRabo/workspace/memory" } },
+  { id: "file_preview", args: { path: "notes.txt", maxChars: 9 }, expected: { path: "notes.txt", preview: "workspace", truncated: true, totalCharacters: 14 } },
+  { id: "file_checksum", args: { path: "notes.txt" }, expected: { path: "notes.txt", algorithm: "SHA-256", checksum: "fbe935e6d95499c4785083178b14e128f17d66d8fcadcc83219448708d4362b9" } },
+  { id: "find_duplicate_files", args: { maxFiles: 10 }, check: (result: unknown) => expect((result as { duplicates: unknown[] }).duplicates).toHaveLength(1) },
+
   { id: "calculator", args: { expression: "(25 * 4) / 2 + 8" }, expected: { result: 58 } },
   { id: "advanced_calculator", args: { expression: "sqrt(81) + sin(pi / 2) + log10(100)" }, expected: { result: 12 } },
   { id: "format_json", args: { json: "{\"outer\":{\"value\":1}}" }, expected: { json: "{\n  \"outer\": {\n    \"value\": 1\n  }\n}" } },
@@ -142,6 +153,7 @@ beforeEach(() => {
   mocks.copyWorkspaceFile.mockResolvedValue(14);
   mocks.moveWorkspaceFile.mockResolvedValue(undefined);
   mocks.getWorkspaceFileMetadata.mockResolvedValue({ path: "notes.txt", is_file: true, is_directory: false, size_bytes: 14, modified_unix_seconds: 1 });
+  mocks.initializeWorkspace.mockResolvedValue({ root: "C:/ImRabo/workspace", memory: "C:/ImRabo/workspace/memory" });
   mocks.listMemory.mockImplementation(async () => mocks.memories);
   mocks.getMemory.mockResolvedValue({ path: "memory/MEMORY.md", title: "MEMORY", content: "# Memory" });
   mocks.createMemory.mockResolvedValue({ path: "memory/testing.md", title: "Testing", content: "test content" });
@@ -182,6 +194,10 @@ describe("built-in tool catalog", () => {
 
     if (id === "search_workspace") {
       mocks.files.set("notes.txt", "needle in file");
+    }
+    if (id === "find_duplicate_files") {
+      mocks.directories.set("", [{ path: "notes.txt", name: "notes.txt", is_directory: false }, { path: "copy.txt", name: "copy.txt", is_directory: false }]);
+      mocks.files.set("copy.txt", "workspace note");
     }
     if (id === "code_search" || id === "search_knowledge") {
       mocks.listWorkspaceDirectory.mockImplementation(async (path: string) =>
