@@ -1,6 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 
-import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, deleteWorkspaceFile, createWorkspaceDirectory, deleteWorkspaceDirectory, copyWorkspaceFile, moveWorkspaceFile, getWorkspaceFileMetadata } from "@/core/storage/tauri-filesystem";
+import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, deleteWorkspaceFile, createWorkspaceDirectory, deleteWorkspaceDirectory, copyWorkspaceFile, moveWorkspaceFile, getWorkspaceFileMetadata, initializeWorkspace } from "@/core/storage/tauri-filesystem";
 import { readJson, writeJson } from "@/core/storage/json-store";
 import {
   emptyInputSchema,
@@ -561,6 +561,81 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     available: true,
     defaultEnabled: true,
     parameters: { type: "object", properties: { agentId: { type: "string" } }, required: ["agentId"], additionalProperties: false },
+  },,
+
+  {
+    id: "unit_converter",
+    name: "Unit converter",
+    description: "Convert common length, mass, volume, speed, and temperature units.",
+    category: "Productivity",
+    permission: "No additional permission",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { value: { type: "number" }, from: { type: "string" }, to: { type: "string" } }, required: ["value", "from", "to"], additionalProperties: false },
+  },
+  {
+    id: "timezone_converter",
+    name: "Time zone converter",
+    description: "Format a date/time instant in a requested IANA time zone.",
+    category: "Productivity",
+    permission: "No additional permission",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { dateTime: { type: "string" }, timeZone: { type: "string" } }, required: ["dateTime", "timeZone"], additionalProperties: false },
+  },
+  {
+    id: "parse_csv",
+    name: "CSV parser",
+    description: "Parse CSV text, including quoted fields and escaped quotes.",
+    category: "Productivity",
+    permission: "No additional permission",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { csv: { type: "string" }, delimiter: { type: "string" }, hasHeader: { type: "boolean" } }, required: ["csv"], additionalProperties: false },
+  },
+  {
+    id: "get_workspace_info",
+    name: "Workspace information",
+    description: "Return the exact managed workspace and memory directory paths.",
+    category: "Workspace",
+    permission: "Workspace read",
+    available: isTauri(),
+    availabilityReason: "Available in the installed desktop application.",
+    defaultEnabled: true,
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    id: "file_preview",
+    name: "Preview workspace file",
+    description: "Read a bounded preview of a UTF-8 file in the managed workspace.",
+    category: "Workspace",
+    permission: "Workspace read",
+    available: isTauri(),
+    availabilityReason: "Available in the installed desktop application.",
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { path: { type: "string" }, maxChars: { type: "integer", minimum: 1, maximum: 20000 } }, required: ["path"], additionalProperties: false },
+  },
+  {
+    id: "file_checksum",
+    name: "Workspace file checksum",
+    description: "Calculate a SHA-256 checksum for a UTF-8 workspace file.",
+    category: "Workspace",
+    permission: "Workspace read",
+    available: isTauri(),
+    availabilityReason: "Available in the installed desktop application.",
+    defaultEnabled: false,
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
+  },
+  {
+    id: "find_duplicate_files",
+    name: "Find duplicate workspace files",
+    description: "Find identical UTF-8 files in the managed workspace using SHA-256 checksums.",
+    category: "Workspace",
+    permission: "Workspace read",
+    available: isTauri(),
+    availabilityReason: "Available in the installed desktop application.",
+    defaultEnabled: false,
+    parameters: { type: "object", properties: { maxFiles: { type: "integer", minimum: 1, maximum: 1000 } }, additionalProperties: false },
   },
 ];
 
@@ -862,6 +937,77 @@ function safeScientificCalculate(source: string): number {
   return Number(result.toPrecision(12));
 }
 
+
+function convertUnit(value: number, from: string, to: string): number {
+  const f = from.trim().toLowerCase(), t = to.trim().toLowerCase();
+  const temperature: Record<string, (v: number) => number> = {
+    c: (v) => v, celsius: (v) => v,
+    f: (v) => (v - 32) * 5 / 9, fahrenheit: (v) => (v - 32) * 5 / 9,
+    k: (v) => v - 273.15, kelvin: (v) => v - 273.15,
+  };
+  if (temperature[f] || temperature[t]) {
+    if (!temperature[f] || !temperature[t]) throw new Error("Temperature units must be converted to temperature units.");
+    const c = temperature[f](value);
+    return Number((["f", "fahrenheit"].includes(t) ? c * 9 / 5 + 32 : ["k", "kelvin"].includes(t) ? c + 273.15 : c).toPrecision(12));
+  }
+  const units: Record<string, { group: string; factor: number }> = {
+    m:{group:"length",factor:1}, meter:{group:"length",factor:1}, km:{group:"length",factor:1000}, cm:{group:"length",factor:.01}, mm:{group:"length",factor:.001}, mi:{group:"length",factor:1609.344}, ft:{group:"length",factor:.3048}, inch:{group:"length",factor:.0254},
+    kg:{group:"mass",factor:1}, g:{group:"mass",factor:.001}, mg:{group:"mass",factor:.000001}, lb:{group:"mass",factor:.45359237}, oz:{group:"mass",factor:.028349523125},
+    l:{group:"volume",factor:1}, ml:{group:"volume",factor:.001}, gal:{group:"volume",factor:3.785411784},
+    "m/s":{group:"speed",factor:1}, "km/h":{group:"speed",factor:1/3.6}, mph:{group:"speed",factor:.44704},
+  };
+  const a = units[f], b = units[t];
+  if (!a || !b) throw new Error("Unsupported unit.");
+  if (a.group !== b.group) throw new Error("Units must belong to the same measurement group.");
+  return Number((value * a.factor / b.factor).toPrecision(12));
+}
+
+function parseCsvText(csv: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], field = "", quoted = false;
+  for (let i = 0; i < csv.length; i += 1) {
+    const char = csv[i];
+    if (quoted) {
+      if (char === '"' && csv[i + 1] === '"') { field += '"'; i += 1; }
+      else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"' && field.length === 0) quoted = true;
+    else if (char === delimiter) { row.push(field); field = ""; }
+    else if (char === "\n" || char === "\r") {
+      if (char === "\r" && csv[i + 1] === "\n") i += 1;
+      row.push(field); rows.push(row); row = []; field = "";
+    } else field += char;
+  }
+  if (quoted) throw new Error("CSV contains an unterminated quoted field.");
+  if (field.length || row.length || (csv.length && !/[\r\n]$/.test(csv))) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+async function findDuplicateWorkspaceFiles(maxFiles: number) {
+  const files: string[] = [];
+  const visit = async (directory: string, depth: number): Promise<void> => {
+    if (depth > 6 || files.length >= maxFiles) return;
+    for (const entry of await listWorkspaceDirectory(directory)) {
+      if (files.length >= maxFiles) break;
+      if (entry.is_directory) {
+        if (!entry.name.startsWith(".") && entry.name !== "node_modules") await visit(entry.path, depth + 1);
+      } else files.push(entry.path);
+    }
+  };
+  await visit("", 0);
+  const hashes = new Map<string, string[]>();
+  for (const path of files) {
+    try {
+      const content = await readWorkspaceFile(path);
+      if (content.length > 2_000_000) continue;
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
+      const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      hashes.set(hash, [...(hashes.get(hash) ?? []), path]);
+    } catch { /* Ignore binary or unreadable files. */ }
+  }
+  return [...hashes.entries()].filter(([, paths]) => paths.length > 1).map(([sha256, paths]) => ({ sha256, paths }));
+}
+
 async function searchWorkspaceFilesByName(query: string, startPath: string, maxResults: number) {
   const found: Array<{ path: string; name: string; isDirectory: boolean }> = [];
   const visit = async (directory: string, depth: number): Promise<void> => {
@@ -926,6 +1072,61 @@ export async function executeBuiltinTool(
 
   switch (id) {
 
+
+    case "unit_converter": {
+      const args = rawArguments as { value?: unknown; from?: unknown; to?: unknown };
+      if (typeof args.value !== "number" || !Number.isFinite(args.value) || typeof args.from !== "string" || typeof args.to !== "string") throw new Error("A finite value and from/to units are required.");
+      return { value: convertUnit(args.value, args.from, args.to), from: args.from, to: args.to };
+    }
+    case "timezone_converter": {
+      const args = rawArguments as { dateTime?: unknown; timeZone?: unknown };
+      if (typeof args.dateTime !== "string" || typeof args.timeZone !== "string") throw new Error("dateTime and timeZone are required.");
+      const date = new Date(args.dateTime);
+      if (!Number.isFinite(date.getTime())) throw new Error("dateTime must be a valid date or ISO timestamp.");
+      try {
+        const formatted = new Intl.DateTimeFormat("en-US", { timeZone: args.timeZone, dateStyle: "full", timeStyle: "long" }).format(date);
+        return { iso: date.toISOString(), timeZone: args.timeZone, formatted };
+      } catch { throw new Error("timeZone must be a supported IANA time zone."); }
+    }
+    case "parse_csv": {
+      const args = rawArguments as { csv?: unknown; delimiter?: unknown; hasHeader?: unknown };
+      if (typeof args.csv !== "string" || args.csv.length > 1_000_000) throw new Error("csv is required and must be at most 1,000,000 characters.");
+      const delimiter = args.delimiter === undefined ? "," : args.delimiter;
+      if (typeof delimiter !== "string" || delimiter.length !== 1 || delimiter === '"' || delimiter === "\r" || delimiter === "\n") throw new Error("delimiter must be one non-quote character.");
+      const rows = parseCsvText(args.csv, delimiter);
+      const hasHeader = args.hasHeader !== false;
+      const header = hasHeader ? (rows.shift() ?? []) : undefined;
+      return { header, rows, rowCount: rows.length };
+    }
+    case "get_workspace_info": {
+      emptyInputSchema.parse(rawArguments);
+      if (!isTauri()) throw new Error("Workspace information requires the installed desktop application.");
+      const info = await initializeWorkspace();
+      if (!info) throw new Error("Workspace could not be initialized.");
+      return info;
+    }
+    case "file_preview": {
+      const args = rawArguments as { path?: unknown; maxChars?: unknown };
+      if (typeof args.path !== "string" || !args.path) throw new Error("path is required.");
+      if (!isTauri()) throw new Error("Workspace tools require the installed desktop application.");
+      const content = await readWorkspaceFile(args.path);
+      const maxChars = typeof args.maxChars === "number" ? Math.min(20_000, Math.max(1, Math.floor(args.maxChars))) : 4_000;
+      return { path: args.path, preview: content.slice(0, maxChars), truncated: content.length > maxChars, totalCharacters: content.length };
+    }
+    case "file_checksum": {
+      const args = rawArguments as { path?: unknown };
+      if (typeof args.path !== "string" || !args.path) throw new Error("path is required.");
+      if (!isTauri()) throw new Error("Workspace tools require the installed desktop application.");
+      const content = await readWorkspaceFile(args.path);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
+      return { path: args.path, algorithm: "SHA-256", checksum: [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("") };
+    }
+    case "find_duplicate_files": {
+      const args = rawArguments as { maxFiles?: unknown };
+      if (!isTauri()) throw new Error("Workspace tools require the installed desktop application.");
+      const maxFiles = typeof args.maxFiles === "number" ? Math.min(1000, Math.max(1, Math.floor(args.maxFiles))) : 250;
+      return { duplicates: await findDuplicateWorkspaceFiles(maxFiles), maxFilesScanned: maxFiles };
+    }
     case "advanced_calculator": {
       const args = calculatorInputSchema.parse(rawArguments);
       return { result: safeScientificCalculate(args.expression), angleUnit: "radians", constants: { pi: Math.PI, e: Math.E } };
