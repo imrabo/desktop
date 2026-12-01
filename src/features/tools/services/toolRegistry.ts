@@ -1,6 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 
-import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, deleteWorkspaceFile, createWorkspaceDirectory, deleteWorkspaceDirectory, copyWorkspaceFile, moveWorkspaceFile, getWorkspaceFileMetadata } from "@/core/storage/tauri-filesystem";
+import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, deleteWorkspaceFile, createWorkspaceDirectory, deleteWorkspaceDirectory, copyWorkspaceFile, moveWorkspaceFile, getWorkspaceFileMetadata, initializeWorkspace } from "@/core/storage/tauri-filesystem";
 import { readJson, writeJson } from "@/core/storage/json-store";
 import {
   emptyInputSchema,
@@ -471,7 +471,7 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     description: "Display a desktop notification when notification permission is already granted.",
     category: "System",
     permission: "Notification permission",
-    available: isTauri() && typeof Notification !== "undefined",
+    available: isTauri(),
     availabilityReason: "Requires notification support and permission granted by the user.",
     defaultEnabled: false,
     parameters: { type: "object", properties: { title: { type: "string" }, body: { type: "string" } }, required: ["title"], additionalProperties: false },
@@ -482,7 +482,7 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     description: "Read clipboard text when the operating system and user permissions allow it.",
     category: "System",
     permission: "Clipboard read",
-    available: isTauri() && typeof navigator !== "undefined" && !!navigator.clipboard?.readText,
+    available: isTauri(),
     availabilityReason: "Requires desktop clipboard API support and user permission.",
     defaultEnabled: false,
     parameters: { type: "object", properties: {}, additionalProperties: false },
@@ -493,7 +493,7 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     description: "Write text to the system clipboard.",
     category: "System",
     permission: "Clipboard write",
-    available: isTauri() && typeof navigator !== "undefined" && !!navigator.clipboard?.writeText,
+    available: isTauri(),
     availabilityReason: "Requires desktop clipboard API support.",
     defaultEnabled: false,
     parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"], additionalProperties: false },
@@ -561,6 +561,122 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     available: true,
     defaultEnabled: true,
     parameters: { type: "object", properties: { agentId: { type: "string" } }, required: ["agentId"], additionalProperties: false },
+  },,
+
+  {
+    id: "unit_converter",
+    name: "Unit converter",
+    description: "Convert common length, mass, volume, speed, and temperature units.",
+    category: "Productivity",
+    permission: "No additional permission",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { value: { type: "number" }, from: { type: "string" }, to: { type: "string" } }, required: ["value", "from", "to"], additionalProperties: false },
+  },
+  {
+    id: "timezone_converter",
+    name: "Time zone converter",
+    description: "Format a date/time instant in a requested IANA time zone.",
+    category: "Productivity",
+    permission: "No additional permission",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { dateTime: { type: "string" }, timeZone: { type: "string" } }, required: ["dateTime", "timeZone"], additionalProperties: false },
+  },
+  {
+    id: "parse_csv",
+    name: "CSV parser",
+    description: "Parse CSV text, including quoted fields and escaped quotes.",
+    category: "Productivity",
+    permission: "No additional permission",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { csv: { type: "string" }, delimiter: { type: "string" }, hasHeader: { type: "boolean" } }, required: ["csv"], additionalProperties: false },
+  },
+  {
+    id: "get_workspace_info",
+    name: "Workspace information",
+    description: "Return the exact managed workspace and memory directory paths.",
+    category: "Workspace",
+    permission: "Workspace read",
+    available: isTauri(),
+    availabilityReason: "Available in the installed desktop application.",
+    defaultEnabled: true,
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    id: "file_preview",
+    name: "Preview workspace file",
+    description: "Read a bounded preview of a UTF-8 file in the managed workspace.",
+    category: "Workspace",
+    permission: "Workspace read",
+    available: isTauri(),
+    availabilityReason: "Available in the installed desktop application.",
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { path: { type: "string" }, maxChars: { type: "integer", minimum: 1, maximum: 20000 } }, required: ["path"], additionalProperties: false },
+  },
+  {
+    id: "file_checksum",
+    name: "Workspace file checksum",
+    description: "Calculate a SHA-256 checksum for a UTF-8 workspace file.",
+    category: "Workspace",
+    permission: "Workspace read",
+    available: isTauri(),
+    availabilityReason: "Available in the installed desktop application.",
+    defaultEnabled: false,
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
+  },
+  {
+    id: "find_duplicate_files",
+    name: "Find duplicate workspace files",
+    description: "Find identical UTF-8 files in the managed workspace using SHA-256 checksums.",
+    category: "Workspace",
+    permission: "Workspace read",
+    available: isTauri(),
+    availabilityReason: "Available in the installed desktop application.",
+    defaultEnabled: false,
+    parameters: { type: "object", properties: { maxFiles: { type: "integer", minimum: 1, maximum: 1000 } }, additionalProperties: false },
+  },,
+
+  {
+    id: "delegate_task",
+    name: "Delegate agent task",
+    description: "Start an asynchronous task on a configured sub-agent and return its job ID.",
+    category: "Agents",
+    permission: "Agent execution",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { agentId: { type: "string" }, prompt: { type: "string" } }, required: ["agentId", "prompt"], additionalProperties: false },
+  },
+  {
+    id: "agent_status",
+    name: "Agent job status",
+    description: "Get the current status and result summary of a delegated agent job.",
+    category: "Agents",
+    permission: "Agent discovery",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { jobId: { type: "string" } }, required: ["jobId"], additionalProperties: false },
+  },
+  {
+    id: "cancel_agent",
+    name: "Cancel agent job",
+    description: "Cancel a running delegated agent job.",
+    category: "Agents",
+    permission: "Agent execution",
+    available: true,
+    defaultEnabled: false,
+    parameters: { type: "object", properties: { jobId: { type: "string" } }, required: ["jobId"], additionalProperties: false },
+  },
+  {
+    id: "agent_history",
+    name: "Agent job history",
+    description: "List recent delegated agent jobs, optionally filtered by agent ID.",
+    category: "Agents",
+    permission: "Agent discovery",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { agentId: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
   },
 ];
 
@@ -574,6 +690,7 @@ export async function listBuiltinTools(): Promise<BuiltinToolDefinition[]> {
   const settings = await enabledSettings();
   return toolCatalog.map((tool) => ({
     ...tool,
+    outputSchema: tool.outputSchema ?? { type: "object", description: "Structured JSON result returned by this tool." },
     enabled: tool.available && (settings.enabledById[tool.id] ?? tool.defaultEnabled),
   }));
 }
@@ -623,6 +740,7 @@ export async function listAllTools(): Promise<BuiltinToolDefinition[]> {
       defaultEnabled: false,
       enabled: connector.connected && connector.enabled && connector.enabledToolNames.includes(tool.name),
       parameters: tool.inputSchema,
+      outputSchema: { type: "object", description: "Connector-defined structured result." },
       source: "connector" as const,
       connectorId: connector.id,
       connectorToolName: tool.name,
@@ -658,6 +776,7 @@ export async function setToolEnabled(id: string, enabled: boolean): Promise<Buil
     enabled: updated.connected && updated.enabled && updated.enabledToolNames.includes(tool.name),
     defaultEnabled: false,
     parameters: tool.inputSchema,
+    outputSchema: { type: "object", description: "Connector-defined structured result." },
     source: "connector",
     connectorId,
     connectorToolName: toolName,
@@ -764,7 +883,7 @@ async function searchWorkspace(query: string, startPath: string, maxResults: num
   const found: Array<{ path: string; line: number; text: string }> = [];
 
   const visit = async (directory: string, depth: number): Promise<void> => {
-    if (depth > 3 || found.length >= maxResults) return;
+    if (depth > 6 || found.length >= maxResults) return;
 
     const entries = await listWorkspaceDirectory(directory);
     for (const entry of entries) {
@@ -774,7 +893,7 @@ async function searchWorkspace(query: string, startPath: string, maxResults: num
         if (!entry.name.startsWith(".") && entry.name !== "node_modules") {
           await visit(entry.path, depth + 1);
         }
-      } else if (/\.(txt|md|json|ts|tsx|js|jsx|css|html|yaml|yml|toml)$/i.test(entry.name)) {
+      } else if (/\.(txt|md|json|ts|tsx|js|jsx|css|html|yaml|yml|toml|py|rs|go|java|c|h|cpp|hpp|sql|xml|csv)$/i.test(entry.name)) {
         try {
           const content = await readWorkspaceFile(entry.path);
           content.split(/\r?\n/).forEach((line, lineIndex) => {
@@ -797,7 +916,7 @@ async function searchWorkspace(query: string, startPath: string, maxResults: num
 
 function safeScientificCalculate(source: string): number {
   if (source.length > 300) throw new Error("Expression exceeds the 300 character limit.");
-  const tokens = source.match(/\s*(?:\d+(?:\.\d*)?|\.\d+|[A-Za-z]+|[()+\-*/%^])\s*/g);
+  const tokens = source.match(/\s*(?:\d+(?:\.\d*)?|\.\d+|[A-Za-z][A-Za-z0-9]*|[()+\-*/%^])\s*/g);
   if (!tokens || tokens.join("").replace(/\s/g, "") !== source.replace(/\s/g, "")) {
     throw new Error("Expression contains unsupported characters.");
   }
@@ -860,6 +979,77 @@ function safeScientificCalculate(source: string): number {
   const result = expression();
   if (index !== values.length || !Number.isFinite(result)) throw new Error("Invalid or non-finite result.");
   return Number(result.toPrecision(12));
+}
+
+
+function convertUnit(value: number, from: string, to: string): number {
+  const f = from.trim().toLowerCase(), t = to.trim().toLowerCase();
+  const temperature: Record<string, (v: number) => number> = {
+    c: (v) => v, celsius: (v) => v,
+    f: (v) => (v - 32) * 5 / 9, fahrenheit: (v) => (v - 32) * 5 / 9,
+    k: (v) => v - 273.15, kelvin: (v) => v - 273.15,
+  };
+  if (temperature[f] || temperature[t]) {
+    if (!temperature[f] || !temperature[t]) throw new Error("Temperature units must be converted to temperature units.");
+    const c = temperature[f](value);
+    return Number((["f", "fahrenheit"].includes(t) ? c * 9 / 5 + 32 : ["k", "kelvin"].includes(t) ? c + 273.15 : c).toPrecision(12));
+  }
+  const units: Record<string, { group: string; factor: number }> = {
+    m:{group:"length",factor:1}, meter:{group:"length",factor:1}, km:{group:"length",factor:1000}, cm:{group:"length",factor:.01}, mm:{group:"length",factor:.001}, mi:{group:"length",factor:1609.344}, ft:{group:"length",factor:.3048}, inch:{group:"length",factor:.0254},
+    kg:{group:"mass",factor:1}, g:{group:"mass",factor:.001}, mg:{group:"mass",factor:.000001}, lb:{group:"mass",factor:.45359237}, oz:{group:"mass",factor:.028349523125},
+    l:{group:"volume",factor:1}, ml:{group:"volume",factor:.001}, gal:{group:"volume",factor:3.785411784},
+    "m/s":{group:"speed",factor:1}, "km/h":{group:"speed",factor:1/3.6}, mph:{group:"speed",factor:.44704},
+  };
+  const a = units[f], b = units[t];
+  if (!a || !b) throw new Error("Unsupported unit.");
+  if (a.group !== b.group) throw new Error("Units must belong to the same measurement group.");
+  return Number((value * a.factor / b.factor).toPrecision(12));
+}
+
+function parseCsvText(csv: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], field = "", quoted = false;
+  for (let i = 0; i < csv.length; i += 1) {
+    const char = csv[i];
+    if (quoted) {
+      if (char === '"' && csv[i + 1] === '"') { field += '"'; i += 1; }
+      else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"' && field.length === 0) quoted = true;
+    else if (char === delimiter) { row.push(field); field = ""; }
+    else if (char === "\n" || char === "\r") {
+      if (char === "\r" && csv[i + 1] === "\n") i += 1;
+      row.push(field); rows.push(row); row = []; field = "";
+    } else field += char;
+  }
+  if (quoted) throw new Error("CSV contains an unterminated quoted field.");
+  if (field.length || row.length || (csv.length && !/[\r\n]$/.test(csv))) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+async function findDuplicateWorkspaceFiles(maxFiles: number) {
+  const files: string[] = [];
+  const visit = async (directory: string, depth: number): Promise<void> => {
+    if (depth > 6 || files.length >= maxFiles) return;
+    for (const entry of await listWorkspaceDirectory(directory)) {
+      if (files.length >= maxFiles) break;
+      if (entry.is_directory) {
+        if (!entry.name.startsWith(".") && entry.name !== "node_modules") await visit(entry.path, depth + 1);
+      } else files.push(entry.path);
+    }
+  };
+  await visit("", 0);
+  const hashes = new Map<string, string[]>();
+  for (const path of files) {
+    try {
+      const content = await readWorkspaceFile(path);
+      if (content.length > 2_000_000) continue;
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
+      const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      hashes.set(hash, [...(hashes.get(hash) ?? []), path]);
+    } catch { /* Ignore binary or unreadable files. */ }
+  }
+  return [...hashes.entries()].filter(([, paths]) => paths.length > 1).map(([sha256, paths]) => ({ sha256, paths }));
 }
 
 async function searchWorkspaceFilesByName(query: string, startPath: string, maxResults: number) {
@@ -926,6 +1116,87 @@ export async function executeBuiltinTool(
 
   switch (id) {
 
+
+    case "unit_converter": {
+      const args = rawArguments as { value?: unknown; from?: unknown; to?: unknown };
+      if (typeof args.value !== "number" || !Number.isFinite(args.value) || typeof args.from !== "string" || typeof args.to !== "string") throw new Error("A finite value and from/to units are required.");
+      return { value: convertUnit(args.value, args.from, args.to), from: args.from, to: args.to };
+    }
+    case "timezone_converter": {
+      const args = rawArguments as { dateTime?: unknown; timeZone?: unknown };
+      if (typeof args.dateTime !== "string" || typeof args.timeZone !== "string") throw new Error("dateTime and timeZone are required.");
+      const date = new Date(args.dateTime);
+      if (!Number.isFinite(date.getTime())) throw new Error("dateTime must be a valid date or ISO timestamp.");
+      try {
+        const formatted = new Intl.DateTimeFormat("en-US", { timeZone: args.timeZone, dateStyle: "full", timeStyle: "long" }).format(date);
+        return { iso: date.toISOString(), timeZone: args.timeZone, formatted };
+      } catch { throw new Error("timeZone must be a supported IANA time zone."); }
+    }
+    case "parse_csv": {
+      const args = rawArguments as { csv?: unknown; delimiter?: unknown; hasHeader?: unknown };
+      if (typeof args.csv !== "string" || args.csv.length > 1_000_000) throw new Error("csv is required and must be at most 1,000,000 characters.");
+      const delimiter = args.delimiter === undefined ? "," : args.delimiter;
+      if (typeof delimiter !== "string" || delimiter.length !== 1 || delimiter === '"' || delimiter === "\r" || delimiter === "\n") throw new Error("delimiter must be one non-quote character.");
+      const rows = parseCsvText(args.csv, delimiter);
+      const hasHeader = args.hasHeader !== false;
+      const header = hasHeader ? (rows.shift() ?? []) : undefined;
+      return { header, rows, rowCount: rows.length };
+    }
+    case "get_workspace_info": {
+      emptyInputSchema.parse(rawArguments);
+      if (!isTauri()) throw new Error("Workspace information requires the installed desktop application.");
+      const info = await initializeWorkspace();
+      if (!info) throw new Error("Workspace could not be initialized.");
+      return info;
+    }
+    case "file_preview": {
+      const args = rawArguments as { path?: unknown; maxChars?: unknown };
+      if (typeof args.path !== "string" || !args.path) throw new Error("path is required.");
+      if (!isTauri()) throw new Error("Workspace tools require the installed desktop application.");
+      const content = await readWorkspaceFile(args.path);
+      const maxChars = typeof args.maxChars === "number" ? Math.min(20_000, Math.max(1, Math.floor(args.maxChars))) : 4_000;
+      return { path: args.path, preview: content.slice(0, maxChars), truncated: content.length > maxChars, totalCharacters: content.length };
+    }
+    case "file_checksum": {
+      const args = rawArguments as { path?: unknown };
+      if (typeof args.path !== "string" || !args.path) throw new Error("path is required.");
+      if (!isTauri()) throw new Error("Workspace tools require the installed desktop application.");
+      const content = await readWorkspaceFile(args.path);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
+      return { path: args.path, algorithm: "SHA-256", checksum: [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("") };
+    }
+    case "find_duplicate_files": {
+      const args = rawArguments as { maxFiles?: unknown };
+      if (!isTauri()) throw new Error("Workspace tools require the installed desktop application.");
+      const maxFiles = typeof args.maxFiles === "number" ? Math.min(1000, Math.max(1, Math.floor(args.maxFiles))) : 250;
+      return { duplicates: await findDuplicateWorkspaceFiles(maxFiles), maxFilesScanned: maxFiles };
+    }
+
+    case "delegate_task": {
+      if (context.allowAgentDelegation === false) throw new Error("Nested agent delegation is disabled.");
+      const args = runAgentInputSchema.parse(rawArguments);
+      const { delegateAgentTask } = await import("@/features/agents/services/agentJobService");
+      return await delegateAgentTask({ agentId: args.agentId, prompt: args.prompt });
+    }
+    case "agent_status": {
+      const args = rawArguments as { jobId?: unknown };
+      if (typeof args.jobId !== "string" || !args.jobId) throw new Error("jobId is required.");
+      const { getAgentJobStatus } = await import("@/features/agents/services/agentJobService");
+      return await getAgentJobStatus(args.jobId);
+    }
+    case "cancel_agent": {
+      const args = rawArguments as { jobId?: unknown };
+      if (typeof args.jobId !== "string" || !args.jobId) throw new Error("jobId is required.");
+      const { cancelAgentJob } = await import("@/features/agents/services/agentJobService");
+      return await cancelAgentJob(args.jobId);
+    }
+    case "agent_history": {
+      const args = rawArguments as { agentId?: unknown; limit?: unknown };
+      if (args.agentId !== undefined && typeof args.agentId !== "string") throw new Error("agentId must be a string.");
+      if (args.limit !== undefined && (typeof args.limit !== "number" || !Number.isInteger(args.limit))) throw new Error("limit must be an integer.");
+      const { listAgentJobHistory } = await import("@/features/agents/services/agentJobService");
+      return { jobs: await listAgentJobHistory({ agentId: args.agentId as string | undefined, limit: args.limit as number | undefined }) };
+    }
     case "advanced_calculator": {
       const args = calculatorInputSchema.parse(rawArguments);
       return { result: safeScientificCalculate(args.expression), angleUnit: "radians", constants: { pi: Math.PI, e: Math.E } };
@@ -1067,14 +1338,30 @@ export async function executeBuiltinTool(
       if (typeof args?.before !== "string" || typeof args?.after !== "string") throw new Error("before and after text are required.");
       if (args.before.length > 100_000 || args.after.length > 100_000) throw new Error("Text diff input exceeds 100,000 characters.");
       const before = args.before.split(/\r?\n/), after = args.after.split(/\r?\n/);
-      const beforeSet = new Set(before), afterSet = new Set(after);
-      return { added: after.filter((line) => !beforeSet.has(line)), removed: before.filter((line) => !afterSet.has(line)), beforeLines: before.length, afterLines: after.length };
+      if (before.length > 2_000 || after.length > 2_000) throw new Error("Text diff is limited to 2,000 lines per input.");
+      const rows = before.length + 1, columns = after.length + 1;
+      const table = Array.from({ length: rows }, () => new Uint16Array(columns));
+      for (let i = before.length - 1; i >= 0; i -= 1) {
+        for (let j = after.length - 1; j >= 0; j -= 1) {
+          table[i][j] = before[i] === after[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+        }
+      }
+      const added: string[] = [], removed: string[] = [];
+      let i = 0, j = 0;
+      while (i < before.length && j < after.length) {
+        if (before[i] === after[j]) { i += 1; j += 1; }
+        else if (table[i + 1][j] >= table[i][j + 1]) { removed.push(before[i]); i += 1; }
+        else { added.push(after[j]); j += 1; }
+      }
+      removed.push(...before.slice(i));
+      added.push(...after.slice(j));
+      return { added, removed, beforeLines: before.length, afterLines: after.length };
     }
     case "regex_test": {
       const args = rawArguments as { pattern?: unknown; text?: unknown; flags?: unknown };
       if (typeof args?.pattern !== "string" || typeof args?.text !== "string") throw new Error("pattern and text are required.");
       if (args.pattern.length > 256 || args.text.length > 10_000) throw new Error("Regex pattern or input exceeds the safe size limit.");
-      if (/\([^)]*[+*][^)]*\)[+*{]/.test(args.pattern)) throw new Error("Nested quantifiers are not permitted.");
+      if (/\)[+*{]/.test(args.pattern) || /(?:[+*]|\{\d+(?:,\d*)?\})(?:[+*]|\{)/.test(args.pattern)) throw new Error("Nested or quantified groups are not permitted for safety.");
       const flags = typeof args.flags === "string" ? args.flags : "g";
       if (!/^[dgimsuvy]*$/.test(flags) || new Set(flags).size !== flags.length) throw new Error("Invalid regex flags.");
       const expression = new RegExp(args.pattern, flags);

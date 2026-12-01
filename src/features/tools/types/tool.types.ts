@@ -10,6 +10,7 @@ export interface BuiltinToolDefinition {
   defaultEnabled: boolean;
   enabled: boolean;
   parameters: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
   source?: "builtin" | "connector";
   connectorId?: string;
   connectorToolName?: string;

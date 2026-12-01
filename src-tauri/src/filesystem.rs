@@ -32,7 +32,15 @@ fn validate_relative_path(raw: &str) -> Result<PathBuf, String> {
     if raw.is_empty() {
         return Ok(PathBuf::new());
     }
-    let path = Path::new(raw);
+    // Reject Windows drive and UNC paths on every platform, not only Windows.
+    let normalized = raw.replace('\\', "/");
+    if normalized.starts_with("//")
+        || (normalized.as_bytes().get(1) == Some(&b':')
+            && normalized.as_bytes().get(2) == Some(&b'/'))
+    {
+        return Err("Absolute paths are not allowed.".into());
+    }
+    let path = Path::new(&normalized);
     if path.is_absolute() {
         return Err("Absolute paths are not allowed.".into());
     }
@@ -152,7 +160,6 @@ pub fn list_workspace_directory(
     relative_path: String,
 ) -> Result<Vec<FileEntry>, String> {
     let directory = resolve(&app, &relative_path)?;
-    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     if !directory.is_dir() {
         return Err("Path is not a directory.".into());
     }
@@ -313,4 +320,38 @@ pub fn delete_app_data(app: AppHandle, relative_path: String) -> Result<(), Stri
         fs::remove_file(path).map_err(|error| error.to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_relative_path;
+
+    #[test]
+    fn accepts_workspace_relative_paths() {
+        let path = validate_relative_path("projects/imrabo/README.md").unwrap();
+        assert_eq!(path.to_string_lossy(), "projects/imrabo/README.md");
+    }
+
+    #[test]
+    fn rejects_parent_directory_traversal() {
+        assert!(validate_relative_path("../outside.txt").is_err());
+        assert!(validate_relative_path("projects/../../outside.txt").is_err());
+    }
+
+    #[test]
+    fn rejects_posix_absolute_paths() {
+        assert!(validate_relative_path("/etc/passwd").is_err());
+    }
+
+    #[test]
+    fn rejects_windows_drive_and_unc_paths_on_all_platforms() {
+        assert!(validate_relative_path("P:/project/MagicalStones/test.py").is_err());
+        assert!(validate_relative_path("P:\\\\project\\\\MagicalStones\\\\test.py").is_err());
+        assert!(validate_relative_path("\\\\\\\\server\\\\share\\\\file.txt").is_err());
+    }
+
+    #[test]
+    fn allows_empty_workspace_root() {
+        assert!(validate_relative_path("").unwrap().as_os_str().is_empty());
+    }
 }
