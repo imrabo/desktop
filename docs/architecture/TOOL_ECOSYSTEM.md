@@ -1,0 +1,69 @@
+# ImRabo Desktop Tool Ecosystem
+
+## Current built-in catalog
+
+The desktop registry contains 50 built-in tool definitions. Each tool is independently enableable, has a JSON input schema, and is filtered through the agent tool allowlist.
+
+| Category | Count | Included capabilities |
+| --- | ---: | --- |
+| Productivity | 13 | Arithmetic and scientific calculators, date difference, text statistics and diff, JSON formatting, regex testing, UUID, SHA-256, Base64 and URL encoding/decoding |
+| Workspace | 13 | Read, write, list, search contents and filenames, exact-fragment edit, create/delete directories, delete/copy/move/rename files, metadata |
+| Memory | 6 | List, read, search, create, update and delete saved memory |
+| Agent management | 3 | List agents, get agent details, run/delegate to an agent |
+| System | 9 | Current date/time, system/environment hints, network status, desktop notifications, clipboard read/write, HTTPS URL open, plus two legacy unavailable definitions |
+| Coding | 3 | Search source code, read source files and write source files in the managed workspace |
+| Network | 2 | HTTPS request and HTTPS webhook trigger |
+| Knowledge | 1 | Search text knowledge files in the managed workspace |
+| **Total** | **50** | |
+
+The registry currently has 48 executor cases. The legacy `http_get` and `run_command` entries remain unavailable and are not sent to model providers.
+
+## Runtime ownership
+
+### Native built-ins
+
+The installed Tauri application owns workspace file operations. All paths are relative to the app-managed workspace and are resolved with traversal and symlink-escape checks. File copy/move refuses to overwrite an existing destination. Directory deletion is deliberately non-recursive and therefore only succeeds for empty directories.
+
+Productivity, text, encoding, hash, and date functions execute in the desktop application runtime. System information currently reports runtime/device hints exposed by the WebView; it does not claim to report true operating-system CPU, RAM, disk utilization or process tables.
+
+Notification, clipboard and external URL operations depend on the platform WebView and operating-system permission state. Notifications require permission to have already been granted. Clipboard reads/writes can fail when the OS or WebView denies access.
+
+### Web and browser
+
+Web search and browser automation are provider capabilities, not hard-coded browser functions. Install a web/search connector or a browser MCP server to expose tools such as navigation, click, input, screenshot, download, upload and page extraction.
+
+The connector registry classifies installed connector tools as Web or Browser when their configured connector category is set accordingly. Connector tools are dynamically discovered and remain individually enableable.
+
+### Coding and development
+
+The native coding tools currently operate on source files inside the managed workspace: search, read and write. Remote Git repository management should use a GitHub/GitLab connector. Local Git, shell commands, test/build/lint execution and arbitrary code execution require a separate sandboxed local execution runtime. The existing `run_command` definition is intentionally unavailable until that runtime and its approval controls exist.
+
+### HTTPS, webhooks and MCP
+
+- `http_request` supports GET, POST, PUT, PATCH and DELETE over public HTTPS URLs, with redirects rejected and response bodies bounded.
+- `webhook_trigger` sends a JSON POST payload to an HTTPS endpoint.
+- API connectors support manifest-defined HTTPS operations and credentials stored through the desktop secret manager.
+- MCP connectors use remote HTTP Streamable HTTP/SSE-style JSON-RPC, discover `tools/list`, and dispatch `tools/call`. MCP tools are registered dynamically.
+- Authenticated or sensitive API/webhook calls should use a configured connector so credentials remain in the secret store rather than being included in model arguments.
+
+## Not yet provided as native built-ins
+
+The following capabilities require another runtime or connector and should not be represented as working native handlers yet:
+
+- Browser automation, web search provider, scraping, browser upload/download and screenshot.
+- Local Git CLI operations, shell/PowerShell, Python/JavaScript execution, build/test/lint/typecheck commands.
+- True OS CPU/RAM/disk utilization, process management, launching/closing arbitrary applications and window management.
+- Archive ZIP compression/extraction, full-text indexing/embedding/vector retrieval and knowledge import/export.
+- Persistent agent task status, cancellation and execution history.
+
+These should be added through a dedicated browser runtime, sandboxed local execution runtime, native OS integration, knowledge index service or persistent agent-job manager as appropriate. Do not add placeholder tools to the model function list until an execution handler and permission boundary exist.
+
+## Permission and safety requirements
+
+- Keep destructive workspace operations disabled by default.
+- Keep network and webhook tools disabled by default.
+- Enforce path restrictions in the native filesystem commands, not only in the UI.
+- Use connector-scoped credentials; never pass raw stored secrets to model context.
+- Reject non-HTTPS and local/private-network targets for generic network tools.
+- Keep per-agent tool allowlists and reject calls outside the allowlist.
+- Add explicit approval and audit logging before enabling privileged command execution.
