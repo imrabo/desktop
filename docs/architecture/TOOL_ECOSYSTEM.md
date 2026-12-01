@@ -2,21 +2,32 @@
 
 ## Current built-in catalog
 
-The desktop registry contains 50 built-in tool definitions. Each tool is independently enableable, has a JSON input schema, and is filtered through the agent tool allowlist.
+The desktop registry contains 57 built-in tool definitions (55 available native handlers and 2 intentionally unavailable legacy entries). Each tool is independently enableable, has a JSON input schema, and is filtered through the agent tool allowlist.
 
 | Category | Count | Included capabilities |
 | --- | ---: | --- |
-| Productivity | 13 | Arithmetic and scientific calculators, date difference, text statistics and diff, JSON formatting, regex testing, UUID, SHA-256, Base64 and URL encoding/decoding |
-| Workspace | 13 | Read, write, list, search contents and filenames, exact-fragment edit, create/delete directories, delete/copy/move/rename files, metadata |
+| Productivity | 16 | Arithmetic and scientific calculators, date difference, text statistics and diff, JSON formatting, regex testing, UUID, SHA-256, Base64 and URL encoding/decoding |
+| Workspace | 17 | Read, write, list, search contents and filenames, exact-fragment edit, create/delete directories, delete/copy/move/rename files, metadata |
 | Memory | 6 | List, read, search, create, update and delete saved memory |
 | Agent management | 3 | List agents, get agent details, run/delegate to an agent |
 | System | 9 | Current date/time, system/environment hints, network status, desktop notifications, clipboard read/write, HTTPS URL open, plus two legacy unavailable definitions |
 | Coding | 3 | Search source code, read source files and write source files in the managed workspace |
 | Network | 2 | HTTPS request and HTTPS webhook trigger |
 | Knowledge | 1 | Search text knowledge files in the managed workspace |
-| **Total** | **50** | |
+| **Total** | **57** | |
 
-The registry currently has 48 executor cases. The legacy `http_get` and `run_command` entries remain unavailable and are not sent to model providers.
+The registry currently has 55 executable native handlers. The legacy `http_get` and `run_command` entries remain unavailable and are not sent to model providers. Every built-in exposes an input schema and a structured output-schema contract.
+
+
+### Additional native utilities
+
+- Unit conversion for common length, mass, volume, speed and temperature units.
+- IANA time-zone formatting for an input timestamp.
+- CSV parsing with quoted fields and escaped quotes.
+- Workspace information lookup so an agent can discover the managed root path.
+- Bounded file previews, SHA-256 file checksums and duplicate-file detection.
+
+Text diff uses an ordered longest-common-subsequence comparison with a 2,000-line-per-input cap. Workspace content search traverses up to six directory levels and recognizes common source-code extensions.
 
 ## Runtime ownership
 
