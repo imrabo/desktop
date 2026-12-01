@@ -142,6 +142,7 @@ beforeEach(() => {
   mocks.memories.splice(0, mocks.memories.length, { path: "memory/MEMORY.md", title: "MEMORY", content: "# Memory" });
   mocks.listWorkspaceDirectory.mockImplementation(async (path: string) => mocks.directories.get(path) ?? []);
   mocks.readWorkspaceFile.mockImplementation(async (path: string) => {
+    if (/^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(path)) throw new Error("Absolute paths are not allowed.");
     const value = mocks.files.get(path);
     if (value === undefined) throw new Error(`File not found: ${path}`);
     return value;
@@ -253,7 +254,7 @@ describe("built-in tool catalog", () => {
   });
 
   it("rejects absolute workspace paths", async () => {
-    await expect(executeBuiltinTool("read_file", { path: "P:\\project\\MagicalStones\\test.py" })).rejects.toThrow(/not found|absolute|workspace/i);
+    await expect(executeBuiltinTool("read_file", { path: "P:\\project\\MagicalStones\\test.py" })).rejects.toThrow(/absolute/i);
   });
 
   it("rejects nested agent delegation", async () => {
