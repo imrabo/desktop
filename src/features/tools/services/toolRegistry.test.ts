@@ -182,9 +182,10 @@ beforeEach(() => {
 describe("built-in tool catalog", () => {
   it("has unique IDs and only exposes unavailable definitions as unavailable", async () => {
     const tools = await listBuiltinTools();
-    expect(tools).toHaveLength(50);
+    expect(tools).toHaveLength(57);
     expect(new Set(tools.map((tool) => tool.id)).size).toBe(50);
     expect(tools.filter((tool) => !tool.available).map((tool) => tool.id)).toEqual(["http_get", "run_command"]);
+    expect(new Set(entries.map((entry) => entry.id))).toEqual(new Set(tools.filter((tool) => tool.available).map((tool) => tool.id)));
   });
 
   it.each(entries)("$id executes with valid arguments", async ({ id, args, expected, check }) => {
@@ -209,6 +210,37 @@ describe("built-in tool catalog", () => {
     const result = await executeBuiltinTool(id, args, { allowAgentDelegation: true });
     if (check) check(result);
     else expect(result).toEqual(expected);
+  });
+
+
+  it("parses CSV quoted commas and escaped quote characters", async () => {
+    await setBuiltinToolEnabled("parse_csv", true);
+    const result = await executeBuiltinTool("parse_csv", { csv: 'name,quote\nImRabo,"hello, ""world"""' });
+    expect(result).toEqual({ header: ["name", "quote"], rows: [["ImRabo", 'hello, "world"']], rowCount: 1 });
+  });
+
+  it("rejects malformed CSV and unsupported unit conversions", async () => {
+    await setBuiltinToolEnabled("parse_csv", true);
+    await setBuiltinToolEnabled("unit_converter", true);
+    await expect(executeBuiltinTool("parse_csv", { csv: 'name,"unterminated' })).rejects.toThrow(/unterminated/);
+    await expect(executeBuiltinTool("unit_converter", { value: 1, from: "kg", to: "km" })).rejects.toThrow(/same measurement group/);
+  });
+
+  it("rejects invalid time zones", async () => {
+    await setBuiltinToolEnabled("timezone_converter", true);
+    await expect(executeBuiltinTool("timezone_converter", { dateTime: "2026-12-01T00:00:00Z", timeZone: "Not/A_Zone" })).rejects.toThrow(/IANA time zone/);
+  });
+
+  it("returns ordered line changes for repeated lines", async () => {
+    await setBuiltinToolEnabled("text_diff", true);
+    const result = await executeBuiltinTool("text_diff", { before: "same\nremove\nsame", after: "same\nadd\nsame" });
+    expect(result).toEqual({ added: ["add"], removed: ["remove"], beforeLines: 3, afterLines: 3 });
+  });
+
+  it("returns a clear error when notification permission is denied", async () => {
+    await setBuiltinToolEnabled("show_notification", true);
+    vi.stubGlobal("Notification", class { static permission = "denied"; });
+    await expect(executeBuiltinTool("show_notification", { title: "Denied" })).rejects.toThrow(/permission has not been granted/);
   });
 
   it("rejects unavailable legacy tools rather than pretending they execute", async () => {
