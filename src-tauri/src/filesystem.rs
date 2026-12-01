@@ -180,7 +180,6 @@ pub fn list_workspace_directory(
     Ok(entries)
 }
 
-
 #[derive(Debug, Serialize)]
 pub struct WorkspaceFileMetadata {
     pub path: String,
@@ -253,7 +252,10 @@ pub fn move_workspace_file(
 }
 
 #[tauri::command]
-pub fn get_workspace_file_metadata(app: AppHandle, relative_path: String) -> Result<WorkspaceFileMetadata, String> {
+pub fn get_workspace_file_metadata(
+    app: AppHandle,
+    relative_path: String,
+) -> Result<WorkspaceFileMetadata, String> {
     let path = resolve(&app, &relative_path)?;
     let metadata = fs::metadata(&path).map_err(|error| error.to_string())?;
     let modified_unix_seconds = metadata
