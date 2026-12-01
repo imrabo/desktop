@@ -220,8 +220,7 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     availabilityReason: "Requires a separate permission-controlled runtime bridge. It is not available to the renderer.",
     defaultEnabled: false,
     parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"], additionalProperties: false },
-  },,
-
+  },
   {
     id: "date_difference",
     name: "Date difference",
@@ -1118,9 +1117,8 @@ export async function executeBuiltinTool(
       const args = rawArguments as { url?: unknown };
       if (typeof args?.url !== "string") throw new Error("url is required.");
       const url = validatePublicHttpsUrl(args.url);
-      const opened = window.open(url.toString(), "_blank", "noopener,noreferrer");
-      if (!opened) throw new Error("The browser blocked opening the URL.");
-      return { opened: true, url: url.toString() };
+      window.open(url.toString(), "_blank", "noopener,noreferrer");
+      return { openRequested: true, url: url.toString() };
     }
     case "http_request": {
       const args = rawArguments as { url?: unknown; method?: unknown; body?: unknown };
