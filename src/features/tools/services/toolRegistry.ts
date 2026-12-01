@@ -541,6 +541,27 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     availabilityReason: "Available in the installed desktop application.",
     defaultEnabled: true,
     parameters: { type: "object", properties: { query: { type: "string" }, path: { type: "string" }, maxResults: { type: "integer", minimum: 1, maximum: 50 } }, required: ["query"], additionalProperties: false },
+  },,
+
+  {
+    id: "advanced_calculator",
+    name: "Advanced calculator",
+    description: "Evaluate scientific expressions with trigonometric, logarithmic, exponential, and rounding functions.",
+    category: "Productivity",
+    permission: "No additional permission",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"], additionalProperties: false },
+  },
+  {
+    id: "get_agent_details",
+    name: "Get agent details",
+    description: "Retrieve the configuration summary for a configured ImRabo agent.",
+    category: "Agents",
+    permission: "Agent discovery",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { agentId: { type: "string" } }, required: ["agentId"], additionalProperties: false },
   },
 ];
 
@@ -774,6 +795,74 @@ async function searchWorkspace(query: string, startPath: string, maxResults: num
 }
 
 
+
+function safeScientificCalculate(source: string): number {
+  if (source.length > 300) throw new Error("Expression exceeds the 300 character limit.");
+  const tokens = source.match(/\s*(?:\d+(?:\.\d*)?|\.\d+|[A-Za-z]+|[()+\-*/%^])\s*/g);
+  if (!tokens || tokens.join("").replace(/\s/g, "") !== source.replace(/\s/g, "")) {
+    throw new Error("Expression contains unsupported characters.");
+  }
+  const values = tokens.map((token) => token.trim()).filter(Boolean);
+  const functions: Record<string, (value: number) => number> = {
+    sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
+    sqrt: Math.sqrt, abs: Math.abs, log: Math.log, ln: Math.log, log10: Math.log10, exp: Math.exp,
+    floor: Math.floor, ceil: Math.ceil, round: Math.round, sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
+  };
+  let index = 0;
+  const expression = (): number => {
+    let value = product();
+    while (values[index] === "+" || values[index] === "-") {
+      const operator = values[index++];
+      const right = product();
+      value = operator === "+" ? value + right : value - right;
+    }
+    return value;
+  };
+  const primary = (): number => {
+    const token = values[index++];
+    if (token === "+" || token === "-") {
+      const value = primary();
+      return token === "-" ? -value : value;
+    }
+    if (token === "(") {
+      const value = expression();
+      if (values[index++] !== ")") throw new Error("Missing closing parenthesis.");
+      return value;
+    }
+    if (token && /^\d+(?:\.\d*)?$|^\.\d+$/.test(token)) return Number(token);
+    if (token === "pi") return Math.PI;
+    if (token === "e") return Math.E;
+    if (token && functions[token]) {
+      if (values[index++] !== "(") throw new Error(`Function ${token} requires parentheses.`);
+      const argument = expression();
+      if (values[index++] !== ")") throw new Error("Missing closing parenthesis after function argument.");
+      return functions[token](argument);
+    }
+    throw new Error("Invalid scientific expression.");
+  };
+  const power = (): number => {
+    const value = primary();
+    if (values[index] === "^") {
+      index += 1;
+      return value ** power();
+    }
+    return value;
+  };
+  const product = (): number => {
+    let value = power();
+    while (["*", "/", "%"].includes(values[index])) {
+      const operator = values[index++];
+      const right = power();
+      if ((operator === "/" || operator === "%") && right === 0) throw new Error("Division by zero.");
+      value = operator === "*" ? value * right : operator === "/" ? value / right : value % right;
+    }
+    return value;
+  };
+  const result = expression();
+  if (index !== values.length || !Number.isFinite(result)) throw new Error("Invalid or non-finite result.");
+  return Number(result.toPrecision(12));
+}
+
 async function searchWorkspaceFilesByName(query: string, startPath: string, maxResults: number) {
   const found: Array<{ path: string; name: string; isDirectory: boolean }> = [];
   const visit = async (directory: string, depth: number): Promise<void> => {
@@ -837,6 +926,19 @@ export async function executeBuiltinTool(
   }
 
   switch (id) {
+
+    case "advanced_calculator": {
+      const args = calculatorInputSchema.parse(rawArguments);
+      return { result: safeScientificCalculate(args.expression), angleUnit: "radians", constants: { pi: Math.PI, e: Math.E } };
+    }
+    case "get_agent_details": {
+      const args = rawArguments as { agentId?: unknown };
+      if (typeof args?.agentId !== "string" || !args.agentId) throw new Error("agentId is required.");
+      const { getAgent } = await import("@/features/agents/services/agentService");
+      const agent = await getAgent(args.agentId);
+      if (!agent) throw new Error("Agent not found.");
+      return { id: agent.id, name: agent.name, description: agent.description, enabled: agent.enabled, modelProfileId: agent.modelProfileId, maxToolRounds: agent.maxToolRounds, maxToolCalls: agent.maxToolCalls, maxDelegationDepth: agent.maxDelegationDepth };
+    }
     case "calculator": {
       const args = calculatorInputSchema.parse(rawArguments);
       return { result: safeCalculate(args.expression) };
