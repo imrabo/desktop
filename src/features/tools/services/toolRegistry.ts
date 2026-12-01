@@ -839,7 +839,7 @@ async function searchWorkspace(query: string, startPath: string, maxResults: num
   const found: Array<{ path: string; line: number; text: string }> = [];
 
   const visit = async (directory: string, depth: number): Promise<void> => {
-    if (depth > 3 || found.length >= maxResults) return;
+    if (depth > 6 || found.length >= maxResults) return;
 
     const entries = await listWorkspaceDirectory(directory);
     for (const entry of entries) {
@@ -849,7 +849,7 @@ async function searchWorkspace(query: string, startPath: string, maxResults: num
         if (!entry.name.startsWith(".") && entry.name !== "node_modules") {
           await visit(entry.path, depth + 1);
         }
-      } else if (/\.(txt|md|json|ts|tsx|js|jsx|css|html|yaml|yml|toml)$/i.test(entry.name)) {
+      } else if (/\.(txt|md|json|ts|tsx|js|jsx|css|html|yaml|yml|toml|py|rs|go|java|c|h|cpp|hpp|sql|xml|csv)$/i.test(entry.name)) {
         try {
           const content = await readWorkspaceFile(entry.path);
           content.split(/\r?\n/).forEach((line, lineIndex) => {
@@ -872,7 +872,7 @@ async function searchWorkspace(query: string, startPath: string, maxResults: num
 
 function safeScientificCalculate(source: string): number {
   if (source.length > 300) throw new Error("Expression exceeds the 300 character limit.");
-  const tokens = source.match(/\s*(?:\d+(?:\.\d*)?|\.\d+|[A-Za-z]+|[()+\-*/%^])\s*/g);
+  const tokens = source.match(/\s*(?:\d+(?:\.\d*)?|\.\d+|[A-Za-z][A-Za-z0-9]*|[()+\-*/%^])\s*/g);
   if (!tokens || tokens.join("").replace(/\s/g, "") !== source.replace(/\s/g, "")) {
     throw new Error("Expression contains unsupported characters.");
   }
@@ -1268,14 +1268,30 @@ export async function executeBuiltinTool(
       if (typeof args?.before !== "string" || typeof args?.after !== "string") throw new Error("before and after text are required.");
       if (args.before.length > 100_000 || args.after.length > 100_000) throw new Error("Text diff input exceeds 100,000 characters.");
       const before = args.before.split(/\r?\n/), after = args.after.split(/\r?\n/);
-      const beforeSet = new Set(before), afterSet = new Set(after);
-      return { added: after.filter((line) => !beforeSet.has(line)), removed: before.filter((line) => !afterSet.has(line)), beforeLines: before.length, afterLines: after.length };
+      if (before.length > 2_000 || after.length > 2_000) throw new Error("Text diff is limited to 2,000 lines per input.");
+      const rows = before.length + 1, columns = after.length + 1;
+      const table = Array.from({ length: rows }, () => new Uint16Array(columns));
+      for (let i = before.length - 1; i >= 0; i -= 1) {
+        for (let j = after.length - 1; j >= 0; j -= 1) {
+          table[i][j] = before[i] === after[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+        }
+      }
+      const added: string[] = [], removed: string[] = [];
+      let i = 0, j = 0;
+      while (i < before.length && j < after.length) {
+        if (before[i] === after[j]) { i += 1; j += 1; }
+        else if (table[i + 1][j] >= table[i][j + 1]) { removed.push(before[i]); i += 1; }
+        else { added.push(after[j]); j += 1; }
+      }
+      removed.push(...before.slice(i));
+      added.push(...after.slice(j));
+      return { added, removed, beforeLines: before.length, afterLines: after.length };
     }
     case "regex_test": {
       const args = rawArguments as { pattern?: unknown; text?: unknown; flags?: unknown };
       if (typeof args?.pattern !== "string" || typeof args?.text !== "string") throw new Error("pattern and text are required.");
       if (args.pattern.length > 256 || args.text.length > 10_000) throw new Error("Regex pattern or input exceeds the safe size limit.");
-      if (/\([^)]*[+*][^)]*\)[+*{]/.test(args.pattern)) throw new Error("Nested quantifiers are not permitted.");
+      if (/\)[+*{]/.test(args.pattern) || /(?:[+*]|\{\d+(?:,\d*)?\})(?:[+*]|\{)/.test(args.pattern)) throw new Error("Nested or quantified groups are not permitted for safety.");
       const flags = typeof args.flags === "string" ? args.flags : "g";
       if (!/^[dgimsuvy]*$/.test(flags) || new Set(flags).size !== flags.length) throw new Error("Invalid regex flags.");
       const expression = new RegExp(args.pattern, flags);
