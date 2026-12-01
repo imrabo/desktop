@@ -183,7 +183,7 @@ describe("built-in tool catalog", () => {
   it("has unique IDs and only exposes unavailable definitions as unavailable", async () => {
     const tools = await listBuiltinTools();
     expect(tools).toHaveLength(57);
-    expect(new Set(tools.map((tool) => tool.id)).size).toBe(50);
+    expect(new Set(tools.map((tool) => tool.id)).size).toBe(57);
     expect(tools.filter((tool) => !tool.available).map((tool) => tool.id)).toEqual(["http_get", "run_command"]);
     expect(new Set(entries.map((entry) => entry.id))).toEqual(new Set(tools.filter((tool) => tool.available).map((tool) => tool.id)));
   });
