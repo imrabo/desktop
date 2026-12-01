@@ -572,6 +572,19 @@ export async function setBuiltinToolEnabled(id: string, enabled: boolean): Promi
   return updated.find((item) => item.id === id)!;
 }
 
+
+function connectorToolCategory(category: string): BuiltinToolDefinition["category"] {
+  const normalized = category.trim().toLowerCase();
+  if (["browser", "browser automation"].includes(normalized)) return "Browser";
+  if (["web", "web tools", "search"].includes(normalized)) return "Web";
+  if (["coding", "development", "developer", "git"].includes(normalized)) return "Coding";
+  if (["system", "desktop"].includes(normalized)) return "System";
+  if (["memory", "knowledge", "documents"].includes(normalized)) return "Knowledge";
+  if (["api", "network", "webhook"].includes(normalized)) return "Network";
+  if (["agent", "agents"].includes(normalized)) return "Agents";
+  return "Connectors";
+}
+
 export async function listAllTools(): Promise<BuiltinToolDefinition[]> {
   const [builtins, connectors] = await Promise.all([
     listBuiltinTools(),
@@ -583,7 +596,7 @@ export async function listAllTools(): Promise<BuiltinToolDefinition[]> {
       id: `${connector.id}__${tool.name}`,
       name: `${connector.name}: ${tool.name}`,
       description: tool.description || `Use ${tool.name} from ${connector.name}.`,
-      category: "Connectors" as const,
+      category: connectorToolCategory(connector.category),
       permission: `Connector: ${connector.name}`,
       available: connector.connected,
       availabilityReason: connector.connected ? undefined : "Connect this connector from the Connectors page first.",
@@ -619,7 +632,7 @@ export async function setToolEnabled(id: string, enabled: boolean): Promise<Buil
     id,
     name: `${updated.name}: ${tool.name}`,
     description: tool.description,
-    category: "Connectors",
+    category: connectorToolCategory(updated.category),
     permission: `Connector: ${updated.name}`,
     available: updated.connected,
     enabled: updated.connected && updated.enabled && updated.enabledToolNames.includes(tool.name),
