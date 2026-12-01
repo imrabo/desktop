@@ -1,4 +1,4 @@
-export type ToolCategory = "Workspace" | "Productivity" | "Agents" | "System" | "Connectors" | "Memory";
+export type ToolCategory = "Workspace" | "Productivity" | "Agents" | "System" | "Connectors" | "Memory" | "Web" | "Browser" | "Coding" | "Knowledge" | "Network";
 export interface BuiltinToolDefinition {
   id: string;
   name: string;
