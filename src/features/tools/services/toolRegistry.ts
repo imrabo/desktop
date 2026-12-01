@@ -594,14 +594,14 @@ export async function setBuiltinToolEnabled(id: string, enabled: boolean): Promi
 
 
 function connectorToolCategory(category: string): BuiltinToolDefinition["category"] {
-  const normalized = category.trim().toLowerCase();
-  if (["browser", "browser automation"].includes(normalized)) return "Browser";
-  if (["web", "web tools", "search"].includes(normalized)) return "Web";
-  if (["coding", "development", "developer", "git"].includes(normalized)) return "Coding";
-  if (["system", "desktop"].includes(normalized)) return "System";
-  if (["memory", "knowledge", "documents"].includes(normalized)) return "Knowledge";
-  if (["api", "network", "webhook"].includes(normalized)) return "Network";
-  if (["agent", "agents"].includes(normalized)) return "Agents";
+  const normalized = category.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  if (normalized.includes("browser")) return "Browser";
+  if (normalized.includes("web") || normalized.includes("search")) return "Web";
+  if (normalized.includes("coding") || normalized.includes("development") || normalized.includes("developer") || normalized.includes("git") || normalized.includes("devops")) return "Coding";
+  if (normalized.includes("system") || normalized.includes("desktop") || normalized.includes("operating system")) return "System";
+  if (normalized.includes("memory") || normalized.includes("knowledge") || normalized.includes("document")) return "Knowledge";
+  if (normalized.includes("api") || normalized.includes("network") || normalized.includes("webhook")) return "Network";
+  if (normalized.includes("agent")) return "Agents";
   return "Connectors";
 }
 
