@@ -636,6 +636,47 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     availabilityReason: "Available in the installed desktop application.",
     defaultEnabled: false,
     parameters: { type: "object", properties: { maxFiles: { type: "integer", minimum: 1, maximum: 1000 } }, additionalProperties: false },
+  },,
+
+  {
+    id: "delegate_task",
+    name: "Delegate agent task",
+    description: "Start an asynchronous task on a configured sub-agent and return its job ID.",
+    category: "Agents",
+    permission: "Agent execution",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { agentId: { type: "string" }, prompt: { type: "string" } }, required: ["agentId", "prompt"], additionalProperties: false },
+  },
+  {
+    id: "agent_status",
+    name: "Agent job status",
+    description: "Get the current status and result summary of a delegated agent job.",
+    category: "Agents",
+    permission: "Agent discovery",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { jobId: { type: "string" } }, required: ["jobId"], additionalProperties: false },
+  },
+  {
+    id: "cancel_agent",
+    name: "Cancel agent job",
+    description: "Cancel a running delegated agent job.",
+    category: "Agents",
+    permission: "Agent execution",
+    available: true,
+    defaultEnabled: false,
+    parameters: { type: "object", properties: { jobId: { type: "string" } }, required: ["jobId"], additionalProperties: false },
+  },
+  {
+    id: "agent_history",
+    name: "Agent job history",
+    description: "List recent delegated agent jobs, optionally filtered by agent ID.",
+    category: "Agents",
+    permission: "Agent discovery",
+    available: true,
+    defaultEnabled: true,
+    parameters: { type: "object", properties: { agentId: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100 } }, additionalProperties: false },
   },
 ];
 
@@ -1129,6 +1170,32 @@ export async function executeBuiltinTool(
       if (!isTauri()) throw new Error("Workspace tools require the installed desktop application.");
       const maxFiles = typeof args.maxFiles === "number" ? Math.min(1000, Math.max(1, Math.floor(args.maxFiles))) : 250;
       return { duplicates: await findDuplicateWorkspaceFiles(maxFiles), maxFilesScanned: maxFiles };
+    }
+
+    case "delegate_task": {
+      if (context.allowAgentDelegation === false) throw new Error("Nested agent delegation is disabled.");
+      const args = runAgentInputSchema.parse(rawArguments);
+      const { delegateAgentTask } = await import("@/features/agents/services/agentJobService");
+      return await delegateAgentTask({ agentId: args.agentId, prompt: args.prompt });
+    }
+    case "agent_status": {
+      const args = rawArguments as { jobId?: unknown };
+      if (typeof args.jobId !== "string" || !args.jobId) throw new Error("jobId is required.");
+      const { getAgentJobStatus } = await import("@/features/agents/services/agentJobService");
+      return await getAgentJobStatus(args.jobId);
+    }
+    case "cancel_agent": {
+      const args = rawArguments as { jobId?: unknown };
+      if (typeof args.jobId !== "string" || !args.jobId) throw new Error("jobId is required.");
+      const { cancelAgentJob } = await import("@/features/agents/services/agentJobService");
+      return await cancelAgentJob(args.jobId);
+    }
+    case "agent_history": {
+      const args = rawArguments as { agentId?: unknown; limit?: unknown };
+      if (args.agentId !== undefined && typeof args.agentId !== "string") throw new Error("agentId must be a string.");
+      if (args.limit !== undefined && (typeof args.limit !== "number" || !Number.isInteger(args.limit))) throw new Error("limit must be an integer.");
+      const { listAgentJobHistory } = await import("@/features/agents/services/agentJobService");
+      return { jobs: await listAgentJobHistory({ agentId: args.agentId as string | undefined, limit: args.limit as number | undefined }) };
     }
     case "advanced_calculator": {
       const args = calculatorInputSchema.parse(rawArguments);
