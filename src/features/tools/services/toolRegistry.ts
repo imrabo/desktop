@@ -1040,9 +1040,12 @@ export async function executeBuiltinTool(
     }
     case "move_file":
     case "rename_file": {
-      const args = id === "rename_file" ? rawArguments as { path?: unknown; newPath?: unknown } : rawArguments as { sourcePath?: unknown; destinationPath?: unknown };
-      const source = id === "rename_file" ? args.path : (args as { sourcePath?: unknown }).sourcePath;
-      const destination = id === "rename_file" ? (args as { newPath?: unknown }).newPath : (args as { destinationPath?: unknown }).destinationPath;
+      const source = id === "rename_file"
+        ? (rawArguments as { path?: unknown }).path
+        : (rawArguments as { sourcePath?: unknown }).sourcePath;
+      const destination = id === "rename_file"
+        ? (rawArguments as { newPath?: unknown }).newPath
+        : (rawArguments as { destinationPath?: unknown }).destinationPath;
       if (typeof source !== "string" || typeof destination !== "string") throw new Error("Source and destination paths are required.");
       if (!isTauri()) throw new Error("Workspace tools require the installed desktop application.");
       await moveWorkspaceFile(source, destination);
