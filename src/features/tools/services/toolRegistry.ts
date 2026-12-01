@@ -649,6 +649,7 @@ export async function listBuiltinTools(): Promise<BuiltinToolDefinition[]> {
   const settings = await enabledSettings();
   return toolCatalog.map((tool) => ({
     ...tool,
+    outputSchema: tool.outputSchema ?? { type: "object", description: "Structured JSON result returned by this tool." },
     enabled: tool.available && (settings.enabledById[tool.id] ?? tool.defaultEnabled),
   }));
 }
@@ -698,6 +699,7 @@ export async function listAllTools(): Promise<BuiltinToolDefinition[]> {
       defaultEnabled: false,
       enabled: connector.connected && connector.enabled && connector.enabledToolNames.includes(tool.name),
       parameters: tool.inputSchema,
+      outputSchema: { type: "object", description: "Connector-defined structured result." },
       source: "connector" as const,
       connectorId: connector.id,
       connectorToolName: tool.name,
@@ -733,6 +735,7 @@ export async function setToolEnabled(id: string, enabled: boolean): Promise<Buil
     enabled: updated.connected && updated.enabled && updated.enabledToolNames.includes(tool.name),
     defaultEnabled: false,
     parameters: tool.inputSchema,
+    outputSchema: { type: "object", description: "Connector-defined structured result." },
     source: "connector",
     connectorId,
     connectorToolName: toolName,
