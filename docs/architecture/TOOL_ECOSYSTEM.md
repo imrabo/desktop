@@ -2,22 +2,26 @@
 
 ## Current built-in catalog
 
-The desktop registry contains 57 built-in tool definitions (55 available native handlers and 2 intentionally unavailable legacy entries). Each tool is independently enableable, has a JSON input schema, and is filtered through the agent tool allowlist.
+The desktop registry contains 61 built-in tool definitions (59 available native handlers and 2 intentionally unavailable legacy entries). Each tool is independently enableable, has a JSON input schema, and is filtered through the agent tool allowlist.
 
 | Category | Count | Included capabilities |
 | --- | ---: | --- |
 | Productivity | 16 | Arithmetic and scientific calculators, date difference, text statistics and diff, JSON formatting, regex testing, UUID, SHA-256, Base64 and URL encoding/decoding |
 | Workspace | 17 | Read, write, list, search contents and filenames, exact-fragment edit, create/delete directories, delete/copy/move/rename files, metadata |
 | Memory | 6 | List, read, search, create, update and delete saved memory |
-| Agent management | 3 | List agents, get agent details, run/delegate to an agent |
+| Agent management | 7 | List agents, get agent details, run/delegate to an agent |
 | System | 9 | Current date/time, system/environment hints, network status, desktop notifications, clipboard read/write, HTTPS URL open, plus two legacy unavailable definitions |
 | Coding | 3 | Search source code, read source files and write source files in the managed workspace |
 | Network | 2 | HTTPS request and HTTPS webhook trigger |
 | Knowledge | 1 | Search text knowledge files in the managed workspace |
-| **Total** | **57** | |
+| **Total** | **61** | |
 
-The registry currently has 55 executable native handlers. The legacy `http_get` and `run_command` entries remain unavailable and are not sent to model providers. Every built-in exposes an input schema and a structured output-schema contract.
+The registry currently has 59 executable native handlers. The legacy `http_get` and `run_command` entries remain unavailable and are not sent to model providers. Every built-in exposes an input schema and a structured output-schema contract.
 
+
+### Agent delegation jobs
+
+Delegated tasks run as background jobs with generated IDs, queued/running/succeeded/failed/cancelled states, cancellation via AbortController, and a bounded 100-entry persisted history. This is an in-process desktop job manager; active jobs do not survive application shutdown.
 
 ### Additional native utilities
 
