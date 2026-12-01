@@ -213,7 +213,11 @@ pub fn delete_workspace_directory(app: AppHandle, relative_path: String) -> Resu
 }
 
 #[tauri::command]
-pub fn copy_workspace_file(app: AppHandle, source_path: String, destination_path: String) -> Result<u64, String> {
+pub fn copy_workspace_file(
+    app: AppHandle,
+    source_path: String,
+    destination_path: String,
+) -> Result<u64, String> {
     let source = resolve(&app, &source_path)?;
     let destination = resolve(&app, &destination_path)?;
     if !source.is_file() {
@@ -229,7 +233,11 @@ pub fn copy_workspace_file(app: AppHandle, source_path: String, destination_path
 }
 
 #[tauri::command]
-pub fn move_workspace_file(app: AppHandle, source_path: String, destination_path: String) -> Result<(), String> {
+pub fn move_workspace_file(
+    app: AppHandle,
+    source_path: String,
+    destination_path: String,
+) -> Result<(), String> {
     let source = resolve(&app, &source_path)?;
     let destination = resolve(&app, &destination_path)?;
     if !source.is_file() {
@@ -248,7 +256,9 @@ pub fn move_workspace_file(app: AppHandle, source_path: String, destination_path
 pub fn get_workspace_file_metadata(app: AppHandle, relative_path: String) -> Result<WorkspaceFileMetadata, String> {
     let path = resolve(&app, &relative_path)?;
     let metadata = fs::metadata(&path).map_err(|error| error.to_string())?;
-    let modified_unix_seconds = metadata.modified().ok()
+    let modified_unix_seconds = metadata
+        .modified()
+        .ok()
         .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|duration| duration.as_secs());
     Ok(WorkspaceFileMetadata {
