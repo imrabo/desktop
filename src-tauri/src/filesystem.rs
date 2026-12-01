@@ -180,6 +180,98 @@ pub fn list_workspace_directory(
     Ok(entries)
 }
 
+#[derive(Debug, Serialize)]
+pub struct WorkspaceFileMetadata {
+    pub path: String,
+    pub is_file: bool,
+    pub is_directory: bool,
+    pub size_bytes: u64,
+    pub modified_unix_seconds: Option<u64>,
+}
+
+#[tauri::command]
+pub fn create_workspace_directory(app: AppHandle, relative_path: String) -> Result<(), String> {
+    if relative_path.trim().is_empty() {
+        return Err("Directory path is required.".into());
+    }
+    let path = resolve(&app, &relative_path)?;
+    fs::create_dir_all(path).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn delete_workspace_directory(app: AppHandle, relative_path: String) -> Result<(), String> {
+    if relative_path.trim().is_empty() {
+        return Err("The workspace root cannot be deleted.".into());
+    }
+    let path = resolve(&app, &relative_path)?;
+    if !path.is_dir() {
+        return Err("Directory not found.".into());
+    }
+    // Non-recursive by design: the operation fails when the directory is not empty.
+    fs::remove_dir(path).map_err(|error| format!("Directory could not be deleted: {error}"))
+}
+
+#[tauri::command]
+pub fn copy_workspace_file(
+    app: AppHandle,
+    source_path: String,
+    destination_path: String,
+) -> Result<u64, String> {
+    let source = resolve(&app, &source_path)?;
+    let destination = resolve(&app, &destination_path)?;
+    if !source.is_file() {
+        return Err("Source file not found.".into());
+    }
+    if destination.exists() {
+        return Err("Destination already exists; refusing to overwrite.".into());
+    }
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    fs::copy(source, destination).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn move_workspace_file(
+    app: AppHandle,
+    source_path: String,
+    destination_path: String,
+) -> Result<(), String> {
+    let source = resolve(&app, &source_path)?;
+    let destination = resolve(&app, &destination_path)?;
+    if !source.is_file() {
+        return Err("Source file not found.".into());
+    }
+    if destination.exists() {
+        return Err("Destination already exists; refusing to overwrite.".into());
+    }
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    fs::rename(source, destination).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn get_workspace_file_metadata(
+    app: AppHandle,
+    relative_path: String,
+) -> Result<WorkspaceFileMetadata, String> {
+    let path = resolve(&app, &relative_path)?;
+    let metadata = fs::metadata(&path).map_err(|error| error.to_string())?;
+    let modified_unix_seconds = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs());
+    Ok(WorkspaceFileMetadata {
+        path: relative_path,
+        is_file: metadata.is_file(),
+        is_directory: metadata.is_dir(),
+        size_bytes: metadata.len(),
+        modified_unix_seconds,
+    })
+}
+
 fn app_data_file(app: &AppHandle, relative: &str) -> Result<PathBuf, String> {
     let base = app
         .path()
