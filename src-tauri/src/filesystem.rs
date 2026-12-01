@@ -33,7 +33,7 @@ fn validate_relative_path(raw: &str) -> Result<PathBuf, String> {
         return Ok(PathBuf::new());
     }
     // Reject Windows drive and UNC paths on every platform, not only Windows.
-    let normalized = raw.replace('\\\\', "/");
+    let normalized = raw.replace('\\', "/");
     if normalized.starts_with("//")
         || (normalized.as_bytes().get(1) == Some(&b':')
             && normalized.as_bytes().get(2) == Some(&b'/'))
