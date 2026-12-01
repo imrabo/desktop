@@ -23,6 +23,10 @@ const mocks = vi.hoisted(() => ({
   listAgents: vi.fn(),
   getAgent: vi.fn(),
   runAgent: vi.fn(),
+  delegateAgentTask: vi.fn(),
+  getAgentJobStatus: vi.fn(),
+  cancelAgentJob: vi.fn(),
+  listAgentJobHistory: vi.fn(),
   initializeWorkspace: vi.fn(),
 }));
 
@@ -57,6 +61,7 @@ vi.mock("@/features/agents/services/agentService", () => ({
   getAgent: mocks.getAgent,
 }));
 vi.mock("@/features/agents/services/agentRuntime", () => ({ runAgent: mocks.runAgent }));
+vi.mock("@/features/agents/services/agentJobService", () => ({ delegateAgentTask: mocks.delegateAgentTask, getAgentJobStatus: mocks.getAgentJobStatus, cancelAgentJob: mocks.cancelAgentJob, listAgentJobHistory: mocks.listAgentJobHistory }));
 vi.mock("@/features/catalog/services/connectorRuntime", () => ({
   listInstalledConnectors: vi.fn(async () => []),
   getConnectorToolDefinitions: vi.fn(async () => []),
@@ -71,6 +76,12 @@ import {
 } from "./toolRegistry";
 
 const entries = [
+
+  { id: "delegate_task", args: { agentId: "agent-1", prompt: "background task" }, expected: { id: "job-1", agentId: "agent-1", status: "queued" } },
+  { id: "agent_status", args: { jobId: "job-1" }, expected: { id: "job-1", agentId: "agent-1", status: "running" } },
+  { id: "cancel_agent", args: { jobId: "job-1" }, expected: { id: "job-1", agentId: "agent-1", status: "cancelled" } },
+  { id: "agent_history", args: { agentId: "agent-1", limit: 10 }, expected: { jobs: [{ id: "job-1", agentId: "agent-1", status: "succeeded" }] } },
+
 
   { id: "unit_converter", args: { value: 1000, from: "m", to: "km" }, expected: { value: 1, from: "m", to: "km" } },
   { id: "timezone_converter", args: { dateTime: "2026-12-01T00:00:00Z", timeZone: "Asia/Kolkata" }, check: (result: unknown) => { expect((result as { iso: string }).iso).toBe("2026-12-01T00:00:00.000Z"); expect((result as { timeZone: string }).timeZone).toBe("Asia/Kolkata"); } },
@@ -163,6 +174,10 @@ beforeEach(() => {
   mocks.listAgents.mockResolvedValue(mocks.agents);
   mocks.getAgent.mockResolvedValue(mocks.agents[0]);
   mocks.runAgent.mockResolvedValue({ agentId: "agent-1", message: { content: "agent response" } });
+  mocks.delegateAgentTask.mockResolvedValue({ id: "job-1", agentId: "agent-1", status: "queued" });
+  mocks.getAgentJobStatus.mockResolvedValue({ id: "job-1", agentId: "agent-1", status: "running" });
+  mocks.cancelAgentJob.mockResolvedValue({ id: "job-1", agentId: "agent-1", status: "cancelled" });
+  mocks.listAgentJobHistory.mockResolvedValue([{ id: "job-1", agentId: "agent-1", status: "succeeded" }]);
   vi.stubGlobal("navigator", {
     platform: "TestOS", userAgent: "Vitest", language: "en", hardwareConcurrency: 8, deviceMemory: 16,
     onLine: true, connection: { effectiveType: "4g", downlink: 10, rtt: 50, saveData: false },
@@ -183,8 +198,8 @@ beforeEach(() => {
 describe("built-in tool catalog", () => {
   it("has unique IDs and only exposes unavailable definitions as unavailable", async () => {
     const tools = await listBuiltinTools();
-    expect(tools).toHaveLength(57);
-    expect(new Set(tools.map((tool) => tool.id)).size).toBe(57);
+    expect(tools).toHaveLength(61);
+    expect(new Set(tools.map((tool) => tool.id)).size).toBe(61);
     expect(tools.every((tool) => tool.outputSchema?.type === "object")).toBe(true);
     expect(tools.filter((tool) => !tool.available).map((tool) => tool.id)).toEqual(["http_get", "run_command"]);
     expect(new Set(entries.map((entry) => entry.id))).toEqual(new Set(tools.filter((tool) => tool.available).map((tool) => tool.id)));
