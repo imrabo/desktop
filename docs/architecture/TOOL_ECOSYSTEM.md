@@ -16,7 +16,7 @@ The desktop registry contains 61 built-in tool definitions (59 available native 
 | Knowledge | 1 | Search text knowledge files in the managed workspace |
 | **Total** | **61** | |
 
-The registry currently has 59 executable native handlers. The legacy `http_get` and `run_command` entries remain unavailable and are not sent to model providers. Every built-in exposes an input schema and a structured output-schema contract.
+The registry currently has 59 executable native handlers. The legacy `http_get` and `run_command` entries remain unavailable and are not sent to model providers. The supported tool runner test suite exercises every executable catalog item, plus dispatcher-level tests for JSON argument parsing, enabled-state enforcement, and agent allowlist enforcement. Every built-in exposes an input schema and a structured output-schema contract.
 
 
 ### Agent delegation jobs
