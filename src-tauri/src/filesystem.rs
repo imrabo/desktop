@@ -139,9 +139,23 @@ fn resolve(app: &AppHandle, raw: &str) -> Result<PathBuf, String> {
     let normalized = raw.replace('\\', "/");
     let supplied = Path::new(&normalized);
     if supplied.is_absolute() {
+        // Canonicalize existing targets and the parent of a new file. This
+        // normalizes Windows drive paths, case, and extended-length prefixes
+        // before comparing them with the canonical authorized roots.
+        let absolute = match supplied.canonicalize() {
+            Ok(path) => path,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let parent = supplied.parent().ok_or("Invalid absolute file path.")?;
+                let name = supplied.file_name().ok_or("Invalid absolute file path.")?;
+                parent.canonicalize()
+                    .map_err(|parent_error| format!("Unable to resolve project folder: {parent_error}"))?
+                    .join(name)
+            }
+            Err(error) => return Err(format!("Unable to resolve absolute path: {error}")),
+        };
         let roots = load_authorized_roots(app)?;
         for root in roots {
-            if let Ok(relative) = supplied.strip_prefix(&root) {
+            if let Ok(relative) = absolute.strip_prefix(&root) {
                 return resolve_from_root(&root, relative);
             }
         }
