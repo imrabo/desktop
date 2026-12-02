@@ -636,7 +636,7 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     availabilityReason: "Available in the installed desktop application.",
     defaultEnabled: false,
     parameters: { type: "object", properties: { maxFiles: { type: "integer", minimum: 1, maximum: 1000 } }, additionalProperties: false },
-  },,
+  },
 
   {
     id: "delegate_task",
