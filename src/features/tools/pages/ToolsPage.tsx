@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { isTauri } from "@tauri-apps/api/core";
-import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, type WorkspaceEntry } from "@/core/storage/tauri-filesystem";
+import { authorizeWorkspaceRoot, listAuthorizedWorkspaceRoots, revokeWorkspaceRoot, listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, type WorkspaceEntry } from "@/core/storage/tauri-filesystem";
 import { useTools } from "../hooks/useTools";
 import { ToolCard } from "../components/ToolCard";
 
@@ -21,10 +21,46 @@ export default function ToolsPage() {
   const [content, setContent] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [folderPath, setFolderPath] = useState("");
+  const [authorizedRoots, setAuthorizedRoots] = useState<string[]>([]);
   const filtered = useMemo(() => tools.filter((tool) => [tool.name, tool.description, tool.category, tool.id].some((value) => value.toLowerCase().includes(search.toLowerCase()))), [tools, search]);
   const availableCount = tools.filter((tool) => tool.available).length;
   const unavailableCount = tools.length - availableCount;
   const enabledCount = tools.filter((tool) => tool.enabled).length;
+
+  useState(() => {
+    if (native) void listAuthorizedWorkspaceRoots().then(setAuthorizedRoots).catch(() => undefined);
+  });
+
+  async function authorizeFolder() {
+    if (!folderPath.trim()) return;
+    setBusy(true);
+    try {
+      const roots = await authorizeWorkspaceRoot(folderPath.trim());
+      setAuthorizedRoots(roots);
+      setDirectory(folderPath.trim());
+      setFolderPath("");
+      await refresh(folderPath.trim());
+      setStatus("Project folder authorized. File tools can now access files inside this folder.");
+    } catch (cause) { setStatus(cause instanceof Error ? cause.message : "Unable to authorize folder."); }
+    finally { setBusy(false); }
+  }
+
+  async function revokeFolder(root: string) {
+    setBusy(true);
+    try {
+      const roots = await revokeWorkspaceRoot(root);
+      setAuthorizedRoots(roots);
+      if (directory === root || directory.startsWith(root + "/") || directory.startsWith(root + "\\")) {
+        setDirectory("");
+        setEntries([]);
+        setPath("");
+        setContent("");
+      }
+      setStatus("Project folder access revoked.");
+    } catch (cause) { setStatus(cause instanceof Error ? cause.message : "Unable to revoke folder access."); }
+    finally { setBusy(false); }
+  }
 
   async function refresh(target = directory) {
     if (!native) { setStatus("Workspace file tools are available in the installed ImRabo desktop application."); return; }
@@ -72,8 +108,15 @@ export default function ToolsPage() {
         {!isLoading && filtered.length === 0 && <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">No matching tools found.</p>}
 
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><Folder className="size-4" />Workspace file explorer</CardTitle><CardDescription>Read and write files only inside the application-managed workspace directory.</CardDescription></CardHeader>
-          <CardContent className="grid gap-4 md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.2fr)]">
+          <CardHeader><CardTitle className="flex items-center gap-2"><Folder className="size-4" />Workspace file explorer</CardTitle><CardDescription>Browse the managed workspace or explicitly authorize an existing project folder on your computer.</CardDescription></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-3 rounded-lg border p-3">
+              <div><p className="text-sm font-medium">Authorized project folders</p><p className="mt-1 text-xs text-muted-foreground">Add a folder such as P:\\project\\ImRabo\\desktop. ImRabo will only access folders you explicitly authorize.</p></div>
+              <div className="flex flex-col gap-2 sm:flex-row"><Input value={folderPath} onChange={(event) => setFolderPath(event.target.value)} placeholder="P:\\project\\ImRabo\\desktop" aria-label="Project folder path" /><Button onClick={() => void authorizeFolder()} disabled={!native || busy || !folderPath.trim()}>Authorize folder</Button></div>
+              {authorizedRoots.map((root) => <div key={root} className="flex min-w-0 items-center gap-2 text-xs"><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 break-all">{root}</span><Button size="sm" variant="ghost" onClick={() => void revokeFolder(root)} disabled={busy}>Revoke</Button></div>)}
+              {!authorizedRoots.length && <p className="text-xs text-muted-foreground">No external folders authorized.</p>}
+            </div>
+            <div className="grid gap-4 md:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.2fr)]">
             <div className="space-y-3">
               <div className="flex items-center gap-2"><Input value={directory} onChange={(event) => setDirectory(event.target.value)} placeholder="Workspace directory" /><Button size="icon" variant="outline" onClick={() => void refresh()} disabled={!native || busy} aria-label="Refresh directory"><RefreshCw className="size-4" /></Button></div>
               <div className="max-h-80 space-y-1 overflow-y-auto rounded-lg border p-2">
