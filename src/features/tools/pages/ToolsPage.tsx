@@ -112,7 +112,7 @@ export default function ToolsPage() {
           <CardContent className="space-y-4">
             <div className="space-y-3 rounded-lg border p-3">
               <div><p className="text-sm font-medium">Authorized project folders</p><p className="mt-1 text-xs text-muted-foreground">Add a folder such as P:\project\ImRabo\desktop. ImRabo will only access folders you explicitly authorize.</p></div>
-              <div className="flex flex-col gap-2 sm:flex-row"><Input value={folderPath} onChange={(event) => setFolderPath(event.target.value)} placeholder="P:\\project\\ImRabo\\desktop" aria-label="Project folder path" /><Button onClick={() => void authorizeFolder()} disabled={!native || busy || !folderPath.trim()}>Authorize folder</Button></div>
+              <div className="flex flex-col gap-2 sm:flex-row"><Input value={folderPath} onChange={(event) => setFolderPath(event.target.value)} placeholder="P:\project\ImRabo\desktop" aria-label="Project folder path" /><Button onClick={() => void authorizeFolder()} disabled={!native || busy || !folderPath.trim()}>Authorize folder</Button></div>
               {authorizedRoots.map((root) => <div key={root} className="flex min-w-0 items-center gap-2 text-xs"><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 break-all">{root}</span><Button size="sm" variant="ghost" onClick={() => void revokeFolder(root)} disabled={busy}>Revoke</Button></div>)}
               {!authorizedRoots.length && <p className="text-xs text-muted-foreground">No external folders authorized.</p>}
             </div>
@@ -123,9 +123,10 @@ export default function ToolsPage() {
                 {entries.map((entry) => <button key={entry.path} type="button" onClick={() => void openFile(entry)} className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm hover:bg-muted">{entry.is_directory ? <Folder className="size-4 text-muted-foreground" /> : <FileText className="size-4 text-muted-foreground" />}<span className="truncate">{entry.name}</span></button>)}
                 {entries.length === 0 && <p className="p-3 text-xs text-muted-foreground">{native ? "No files in this directory." : "Open this page in the desktop app to access workspace files."}</p>}
               </div>
-              <Button variant="outline" size="sm" onClick={() => void refresh(directory.replace(/\\\\/g, "/").split("/").slice(0, -1).join("/"))} disabled={!native || !directory}>Up one level</Button>
+              <Button variant="outline" size="sm" onClick={() => void refresh(directory.replace(/\\/g, "/").split("/").slice(0, -1).join("/"))} disabled={!native || !directory}>Up one level</Button>
             </div>
             <div className="space-y-3"><Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="relative/path/to/file.txt" aria-label="Workspace file path" /><Textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="Select a file or enter new file content..." className="min-h-64 font-mono text-xs" /><Button onClick={() => void saveFile()} disabled={!native || busy || !path.trim()}><Save className="mr-2 size-4" />Save file</Button></div>
+            </div>
           </CardContent>
         </Card>
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" />Execution permissions</CardTitle></CardHeader><CardContent className="space-y-2 text-sm text-muted-foreground"><p>Tool enablement is changed on each tool's detail page. Disabled tools are excluded from AI function definitions and cannot be dispatched.</p><p>Shell execution remains unavailable until a permission-controlled local execution bridge is implemented. Network tools only accept public HTTPS targets and reject redirects.</p><p>{availableCount} tools are executable in this runtime; unavailable entries remain visible with their reason and are never advertised to models.</p>{status && <p role="status" className="text-foreground">{status}</p>}</CardContent></Card>
