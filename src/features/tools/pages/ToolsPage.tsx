@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Folder, FileText, Save, RefreshCw, ShieldCheck, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,9 +28,9 @@ export default function ToolsPage() {
   const unavailableCount = tools.length - availableCount;
   const enabledCount = tools.filter((tool) => tool.enabled).length;
 
-  useState(() => {
+  useEffect(() => {
     if (native) void listAuthorizedWorkspaceRoots().then(setAuthorizedRoots).catch(() => undefined);
-  });
+  }, [native]);
 
   async function authorizeFolder() {
     if (!folderPath.trim()) return;
