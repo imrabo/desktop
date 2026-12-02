@@ -15,6 +15,7 @@ export interface SendMessageInput {
   useGlobalSystemPrompt?: boolean;
   maxToolRounds?: number;
   maxToolCalls?: number;
+  maxToolCallsPerRound?: number;
 }
 
 type FunctionCall = {
@@ -241,7 +242,8 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
   const maxToolRounds = canCallTools
     ? Math.min(settings.toolCallingMaxRounds, Math.max(input.maxToolRounds ?? settings.toolCallingMaxRounds, 1))
     : 0;
-  const maxToolCalls = Math.min(settings.toolCallingMaxCalls, Math.max(input.maxToolCalls ?? settings.toolCallingMaxCalls, 1));
+  const maxToolCalls = Math.max(input.maxToolCalls ?? settings.toolCallingMaxCalls, 1);
+  const maxToolCallsPerRound = Math.min(Math.max(input.maxToolCallsPerRound ?? 8, 1), 32);
   let totalToolCalls = 0;
   let latestUsage: StreamResult["usage"] = {};
   let accumulatedContent = "";
@@ -283,14 +285,14 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
       tool_calls: result.toolCalls,
     });
 
-    let remainingCalls = Math.max(0, maxToolCalls - totalToolCalls);
+    let remainingCallsThisRound = maxToolCallsPerRound;
     for (const call of result.toolCalls) {
       if (input.signal?.aborted) throw new DOMException("Tool execution cancelled.", "AbortError");
       let toolContent: string;
-      if (remainingCalls <= 0) {
-        toolContent = JSON.stringify({ error: "This response reached its configured tool execution budget. Continue with the results already returned." });
+      if (totalToolCalls >= maxToolCalls || remainingCallsThisRound <= 0) {
+        toolContent = JSON.stringify({ error: "This tool call exceeds the configured per-run or per-round execution limit. Continue using completed results or ask the user to narrow the task." });
       } else {
-        remainingCalls -= 1;
+        remainingCallsThisRound -= 1;
         totalToolCalls += 1;
         try {
           toolContent = await executeEnabledToolCall(call.function.name, call.function.arguments, {
