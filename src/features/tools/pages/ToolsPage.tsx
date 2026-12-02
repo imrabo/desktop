@@ -21,7 +21,10 @@ export default function ToolsPage() {
   const [content, setContent] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const filtered = useMemo(() => tools.filter((tool) => [tool.name, tool.description, tool.category].some((value) => value.toLowerCase().includes(search.toLowerCase()))), [tools, search]);
+  const filtered = useMemo(() => tools.filter((tool) => [tool.name, tool.description, tool.category, tool.id].some((value) => value.toLowerCase().includes(search.toLowerCase()))), [tools, search]);
+  const availableCount = tools.filter((tool) => tool.available).length;
+  const unavailableCount = tools.length - availableCount;
+  const enabledCount = tools.filter((tool) => tool.enabled).length;
 
   async function refresh(target = directory) {
     if (!native) { setStatus("Workspace file tools are available in the installed ImRabo desktop application."); return; }
@@ -50,11 +53,15 @@ export default function ToolsPage() {
       <div className="mx-auto max-w-6xl space-y-6 p-6 md:p-8">
         <header>
           <h1 className="text-2xl font-semibold tracking-tight">Tools</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Browse available built-in and connector tools. Open a tool to configure availability.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Browse the built-in and connected tool catalog. Open a tool to inspect its schema, permissions, and availability.</p>
         </header>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:max-w-sm"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tools..." className="pl-9" /></div>
-          <p className="text-sm text-muted-foreground">{tools.filter((tool) => tool.enabled).length} active of {tools.length} tools</p>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <span className="rounded-md border px-2.5 py-1">{enabledCount} enabled</span>
+            <span className="rounded-md border px-2.5 py-1">{availableCount} available</span>
+            {unavailableCount > 0 && <span className="rounded-md border px-2.5 py-1">{unavailableCount} unavailable</span>}
+          </div>
         </div>
         {error instanceof Error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
         {isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading tools...</p> : (
@@ -78,7 +85,7 @@ export default function ToolsPage() {
             <div className="space-y-3"><Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="relative/path/to/file.txt" aria-label="Workspace file path" /><Textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="Select a file or enter new file content..." className="min-h-64 font-mono text-xs" /><Button onClick={() => void saveFile()} disabled={!native || busy || !path.trim()}><Save className="mr-2 size-4" />Save file</Button></div>
           </CardContent>
         </Card>
-        <Card><CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" />Execution permissions</CardTitle></CardHeader><CardContent className="space-y-2 text-sm text-muted-foreground"><p>Tool enablement is changed on each tool's detail page. Disabled tools are excluded from AI function definitions and cannot be dispatched.</p><p>Shell execution and unrestricted network access remain unavailable until a permission-controlled local-agent bridge is implemented.</p>{status && <p role="status" className="text-foreground">{status}</p>}</CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-4" />Execution permissions</CardTitle></CardHeader><CardContent className="space-y-2 text-sm text-muted-foreground"><p>Tool enablement is changed on each tool's detail page. Disabled tools are excluded from AI function definitions and cannot be dispatched.</p><p>Shell execution remains unavailable until a permission-controlled local execution bridge is implemented. Network tools only accept public HTTPS targets and reject redirects.</p><p>{availableCount} tools are executable in this runtime; unavailable entries remain visible with their reason and are never advertised to models.</p>{status && <p role="status" className="text-foreground">{status}</p>}</CardContent></Card>
       </div>
     </main>
   );
