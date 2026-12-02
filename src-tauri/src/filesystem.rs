@@ -194,22 +194,29 @@ fn resolve(app: &AppHandle, raw: &str) -> Result<PathBuf, String> {
         // Canonicalize existing targets and the parent of a new file. This
         // normalizes Windows drive paths, case, and extended-length prefixes
         // before comparing them with the canonical authorized roots.
-        let absolute = match supplied.canonicalize() {
-            Ok(path) => path,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let parent = supplied.parent().ok_or("Invalid absolute file path.")?;
-                let name = supplied.file_name().ok_or("Invalid absolute file path.")?;
-                parent
-                    .canonicalize()
-                    .map_err(|parent_error| {
-                        format!("Unable to resolve project folder: {parent_error}")
-                    })?
-                    .join(name)
-            }
-            Err(error) => {
-                return Err(format!("Unable to resolve absolute path: {error}"));
+        let mut unresolved = Vec::new();
+        let mut ancestor = supplied.to_path_buf();
+        let mut absolute = loop {
+            match ancestor.canonicalize() {
+                Ok(path) => break path,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    let name = ancestor
+                        .file_name()
+                        .ok_or("Invalid absolute file path.")?;
+                    unresolved.push(name.to_os_string());
+                    ancestor = ancestor
+                        .parent()
+                        .ok_or("Unable to resolve an existing parent folder.")?
+                        .to_path_buf();
+                }
+                Err(error) => {
+                    return Err(format!("Unable to resolve absolute path: {error}"));
+                }
             }
         };
+        for component in unresolved.iter().rev() {
+            absolute.push(component);
+        }
 
         let roots = load_authorized_roots(app)?;
         for root in roots {
