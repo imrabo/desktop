@@ -561,7 +561,7 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     available: true,
     defaultEnabled: true,
     parameters: { type: "object", properties: { agentId: { type: "string" } }, required: ["agentId"], additionalProperties: false },
-  },,
+  },
 
   {
     id: "unit_converter",
