@@ -561,8 +561,7 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     available: true,
     defaultEnabled: true,
     parameters: { type: "object", properties: { agentId: { type: "string" } }, required: ["agentId"], additionalProperties: false },
-  },,
-
+  },
   {
     id: "unit_converter",
     name: "Unit converter",
@@ -636,8 +635,7 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
     availabilityReason: "Available in the installed desktop application.",
     defaultEnabled: false,
     parameters: { type: "object", properties: { maxFiles: { type: "integer", minimum: 1, maximum: 1000 } }, additionalProperties: false },
-  },,
-
+  },
   {
     id: "delegate_task",
     name: "Delegate agent task",
