@@ -224,7 +224,7 @@ describe("built-in tool catalog", () => {
       mocks.files.set("src/app.ts", "first line\\nneedle in source");
     }
 
-    const result = await executeBuiltinTool(id, args, { allowAgentDelegation: true });
+    const result = JSON.parse(await executeEnabledToolCall(id, JSON.stringify(args), { allowlist: [id], allowAgentDelegation: true }));
     if (check) check(result);
     else expect(result).toEqual(expected);
   });
@@ -311,7 +311,7 @@ describe("tool runner diagnostics", () => {
 
   it("returns exact text statistics and keeps empty input well-defined", async () => {
     await setBuiltinToolEnabled("text_statistics", true);
-    const result = JSON.parse(await executeEnabledToolCall("text_statistics", JSON.stringify({ text: "one two\\nthree" })));
+    const result = JSON.parse(await executeEnabledToolCall("text_statistics", JSON.stringify({ text: "one two\nthree" })));
     expect(result).toEqual({ characters: 13, words: 3, lines: 2 });
     const empty = JSON.parse(await executeEnabledToolCall("text_statistics", JSON.stringify({ text: "" })));
     expect(empty).toEqual({ characters: 0, words: 0, lines: 0 });
