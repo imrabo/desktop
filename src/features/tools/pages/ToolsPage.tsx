@@ -79,7 +79,7 @@ export default function ToolsPage() {
   async function saveFile() {
     if (!path.trim()) return;
     setBusy(true);
-    try { await writeWorkspaceFile(path, content); setStatus("File saved to the ImRabo workspace."); await refresh(directory); }
+    try { await writeWorkspaceFile(path, content); setStatus("File saved successfully."); await refresh(directory); }
     catch (cause) { setStatus(cause instanceof Error ? cause.message : "Unable to save file."); }
     finally { setBusy(false); }
   }
@@ -123,7 +123,7 @@ export default function ToolsPage() {
                 {entries.map((entry) => <button key={entry.path} type="button" onClick={() => void openFile(entry)} className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm hover:bg-muted">{entry.is_directory ? <Folder className="size-4 text-muted-foreground" /> : <FileText className="size-4 text-muted-foreground" />}<span className="truncate">{entry.name}</span></button>)}
                 {entries.length === 0 && <p className="p-3 text-xs text-muted-foreground">{native ? "No files in this directory." : "Open this page in the desktop app to access workspace files."}</p>}
               </div>
-              <Button variant="outline" size="sm" onClick={() => void refresh(directory.split("/").slice(0, -1).join("/"))} disabled={!native || !directory}>Up one level</Button>
+              <Button variant="outline" size="sm" onClick={() => void refresh(directory.replace(/\\\\/g, "/").split("/").slice(0, -1).join("/"))} disabled={!native || !directory}>Up one level</Button>
             </div>
             <div className="space-y-3"><Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="relative/path/to/file.txt" aria-label="Workspace file path" /><Textarea value={content} onChange={(event) => setContent(event.target.value)} placeholder="Select a file or enter new file content..." className="min-h-64 font-mono text-xs" /><Button onClick={() => void saveFile()} disabled={!native || busy || !path.trim()}><Save className="mr-2 size-4" />Save file</Button></div>
           </CardContent>
