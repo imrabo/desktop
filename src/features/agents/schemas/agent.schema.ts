@@ -9,6 +9,7 @@ export const agentSchema = z.object({
   modelProfileId: z.string().min(1).max(160).optional(),
   enabledTools: z.array(z.string().min(1).max(128)).default([]),
   enabledConnectorToolIds: z.array(z.string().min(1).max(128)).optional(),
+  toolSelectionConfigured: z.boolean().optional(),
   enabled: z.boolean().optional(),
   instructions: z.string().max(20_000).optional(),
   systemPrompt: z.string().max(30_000).optional(),

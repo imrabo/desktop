@@ -71,6 +71,8 @@ vi.mock("@/features/catalog/services/connectorRuntime", () => ({
 import {
   executeBuiltinTool,
   executeEnabledToolCall,
+  getEnabledToolDefinitions,
+  listAllTools,
   listBuiltinTools,
   setBuiltinToolEnabled,
 } from "./toolRegistry";
@@ -192,6 +194,23 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{\"ok\":true}", { status: 200, headers: { "content-type": "application/json" } })));
   // Node's test runtime provides standards-compatible global btoa/atob.
   vi.stubGlobal("crypto", globalThis.crypto);
+});
+
+describe("unified tool connector catalog", () => {
+  it("exposes native tool IDs through the shared connector definition", async () => {
+    const [nativeTools, allTools] = await Promise.all([listBuiltinTools(), listAllTools()]);
+    expect(allTools).toHaveLength(nativeTools.length);
+    expect(allTools.every((tool) => tool.connectorId === "imrabo-core")).toBe(true);
+    expect(allTools.every((tool) => tool.executorId === "native-tools")).toBe(true);
+    expect(allTools.map((tool) => tool.id)).toEqual(nativeTools.map((tool) => tool.id));
+  });
+
+  it("builds model function schemas from the unified catalog", async () => {
+    await setBuiltinToolEnabled("calculator", true);
+    const definitions = await getEnabledToolDefinitions();
+    expect(definitions.some((tool) => tool.function.name === "calculator")).toBe(true);
+    expect(definitions.every((tool) => tool.type === "function" && tool.function.parameters)).toBe(true);
+  });
 });
 
 describe("built-in tool catalog", () => {

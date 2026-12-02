@@ -5,6 +5,22 @@ import type { ConnectorManifest, InstalledConnector } from "../types/catalog.typ
 
 const KEY = "catalog-connectors";
 
+export interface ConnectorExecutor {
+  discover(manifest: ConnectorManifest): Promise<Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>>;
+  execute(manifest: ConnectorManifest, toolName: string, args: Record<string, unknown>): Promise<unknown>;
+}
+
+const connectorExecutors = new Map<string, ConnectorExecutor>();
+
+/** Register an executor independently of connector transport and deployment location. */
+export function registerConnectorExecutor(executorId: string, executor: ConnectorExecutor): () => void {
+  if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(executorId)) throw new Error("Connector executor ID is invalid.");
+  connectorExecutors.set(executorId, executor);
+  return () => {
+    if (connectorExecutors.get(executorId) === executor) connectorExecutors.delete(executorId);
+  };
+}
+
 export function getConnectorSecretRef(manifest: ConnectorManifest): string {
   const auth = (manifest.auth ?? manifest.authentication ?? {}) as Record<string, unknown>;
   const ref = typeof auth.secretRef === "string" ? auth.secretRef : `imrabo.connector.${manifest.id}`;
@@ -237,17 +253,28 @@ async function mcpRequest(endpoint: string, headers: Record<string, string>, id:
   return { data: parseSseOrJson(text), session };
 }
 
-export async function connectConnector(id: string): Promise<InstalledConnector> {
-  const items = await listInstalledConnectors();
-  const item = items.find((entry) => entry.id === id);
-  if (!item) throw new Error("Installed connector not found.");
+async function discoverConnectorTools(item: InstalledConnector): Promise<InstalledConnector["runtimeTools"]> {
   const manifest = item.manifest;
-  const type = manifest.type ?? (manifest.endpoint || manifest.transport ? "mcp" : "api");
+  const executor = manifest.executorId ? connectorExecutors.get(manifest.executorId) : undefined;
+  if (executor) {
+    const discovered = await executor.discover(manifest);
+    if (!Array.isArray(discovered) || discovered.length === 0) throw new Error("Connector executor did not discover any tools.");
+    const tools = discovered.map((tool) => {
+      if (!/^[A-Za-z0-9_-]{1,48}$/.test(tool.name) || `${manifest.id}__${tool.name}`.length > 64) {
+        throw new Error(`Connector tool name "${tool.name}" is not compatible with the model function-call format.`);
+      }
+      return { name: tool.name, description: tool.description ?? "", inputSchema: tool.inputSchema ?? { type: "object", properties: {} } };
+    });
+    if (new Set(tools.map((tool) => tool.name)).size !== tools.length) throw new Error("Connector executor returned duplicate tool names.");
+    return tools;
+  }
+  if (manifest.executorId) throw new Error(`Connector executor "${manifest.executorId}" is not registered in this runtime.`);
+
+  const protocol = manifest.type ?? (manifest.endpoint || manifest.transport ? "mcp" : "api");
   const endpoint = connectorEndpoint(manifest);
   const headers = await authHeaders(item);
-  let runtimeTools: InstalledConnector["runtimeTools"];
 
-  if (type === "mcp") {
+  if (protocol === "mcp") {
     const initialized = await mcpRequest(endpoint, headers, 1, "initialize", {
       protocolVersion: "2025-03-26",
       capabilities: {},
@@ -262,8 +289,8 @@ export async function connectConnector(id: string): Promise<InstalledConnector> 
     });
     const listed = await mcpRequest(endpoint, headers, 2, "tools/list", {}, initialized.session);
     const result = listed.data.result as Record<string, unknown> | undefined;
-    const tools = Array.isArray(result?.tools) ? result!.tools as Array<Record<string, unknown>> : [];
-    runtimeTools = tools.map((tool) => {
+    const remoteTools = Array.isArray(result?.tools) ? result!.tools as Array<Record<string, unknown>> : [];
+    const tools = remoteTools.map((tool) => {
       const name = String(tool.name ?? "");
       if (!/^[A-Za-z0-9_-]{1,48}$/.test(name) || `${manifest.id}__${name}`.length > 64) {
         throw new Error(`MCP tool name "${name}" is not compatible with the model function-call format.`);
@@ -274,14 +301,15 @@ export async function connectConnector(id: string): Promise<InstalledConnector> 
         inputSchema: (tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} }) as Record<string, unknown>,
       };
     });
-    if (new Set(runtimeTools.map((tool) => tool.name)).size !== runtimeTools.length) {
-      throw new Error("MCP server returned duplicate tool names.");
-    }
+    if (new Set(tools.map((tool) => tool.name)).size !== tools.length) throw new Error("MCP server returned duplicate tool names.");
     item.manifest = { ...manifest, _mcpSessionId: initialized.session ?? null } as ConnectorManifest;
-  } else if (type === "api") {
-    const tools = manifest.tools ?? [];
-    if (!tools.length) throw new Error("API connector manifest does not declare tools.");
-    runtimeTools = tools.map((tool) => {
+    return tools;
+  }
+
+  if (protocol === "api") {
+    const declarations = manifest.tools ?? [];
+    if (!declarations.length) throw new Error("API connector manifest does not declare tools.");
+    const tools = declarations.map((tool) => {
       const name = String(tool.name ?? "");
       if (!/^[A-Za-z0-9_-]{1,48}$/.test(name) || `${manifest.id}__${name}`.length > 64) {
         throw new Error(`API tool name "${name}" is not compatible with the model function-call format.`);
@@ -292,14 +320,24 @@ export async function connectConnector(id: string): Promise<InstalledConnector> 
         inputSchema: (tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} }) as Record<string, unknown>,
       };
     });
-    if (new Set(runtimeTools.map((tool) => tool.name)).size !== runtimeTools.length) {
-      throw new Error("API manifest contains duplicate tool names.");
-    }
-  } else {
-    throw new Error(`Connector type "${type}" is not supported.`);
+    if (new Set(tools.map((tool) => tool.name)).size !== tools.length) throw new Error("API manifest contains duplicate tool names.");
+    return tools;
   }
+  throw new Error(`Connector protocol "${protocol}" is not supported.`);
+}
 
-  const updated = { ...item, connected: true, enabled: true, runtimeTools, enabledToolNames: runtimeTools.map((tool) => tool.name) };
+export async function connectConnector(id: string): Promise<InstalledConnector> {
+  const items = await listInstalledConnectors();
+  const item = items.find((entry) => entry.id === id);
+  if (!item) throw new Error("Installed connector not found.");
+  const runtimeTools = await discoverConnectorTools(item);
+  const updated = {
+    ...item,
+    connected: true,
+    enabled: true,
+    runtimeTools,
+    enabledToolNames: runtimeTools.map((tool) => tool.name),
+  };
   await persistConnectors(items.map((entry) => entry.id === id ? updated : entry));
   return updated;
 }
@@ -355,6 +393,12 @@ export async function executeConnectorTool(name: string, rawArguments: string): 
   const declared = item.runtimeTools.find((tool) => tool.name === toolName);
   if (!declared) throw new Error("Connector tool is not declared by the installed manifest.");
   validateInput(declared.inputSchema, args);
+  const executor = item.manifest.executorId ? connectorExecutors.get(item.manifest.executorId) : undefined;
+  if (executor) {
+    const result = await executor.execute(item.manifest, toolName, args);
+    return (typeof result === "string" ? result : JSON.stringify(result) ?? "null").slice(0, 20_000);
+  }
+  if (item.manifest.executorId) throw new Error(`Connector executor "${item.manifest.executorId}" is not registered in this runtime.`);
   const endpoint = connectorEndpoint(item.manifest);
   const headers = await authHeaders(item);
   const type = item.manifest.type ?? (item.manifest.endpoint || item.manifest.transport ? "mcp" : "api");

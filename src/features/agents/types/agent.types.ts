@@ -6,6 +6,7 @@ export interface Agent {
   modelProfileId?: string;
   enabledTools: string[];
   enabledConnectorToolIds?: string[];
+  toolSelectionConfigured?: boolean;
   enabled?: boolean;
   instructions?: string;
   systemPrompt?: string;

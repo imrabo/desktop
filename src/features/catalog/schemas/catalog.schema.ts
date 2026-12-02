@@ -16,6 +16,7 @@ export const connectorManifestSchema = z.object({
   description: z.string().optional(),
   version: z.string().optional(),
   type: z.enum(["mcp", "api", "builtin"]).optional(),
+  executorId: z.string().regex(/^[a-zA-Z0-9._:-]{1,128}$/).optional(),
   transport: z.string().optional(),
   endpoint: z.string().optional(),
   connection: z.object({ baseUrl: z.string().optional(), endpoint: z.string().optional(), transport: z.string().optional() }).passthrough().optional(),

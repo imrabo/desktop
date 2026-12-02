@@ -1,4 +1,6 @@
 export {
+  listCoreConnectorTools,
+  setCoreConnectorToolEnabled,
   listBuiltinTools,
   setBuiltinToolEnabled,
   listAllTools,

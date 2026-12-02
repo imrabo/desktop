@@ -1,9 +1,9 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import type { BuiltinToolDefinition } from "../types/tool.types";
+import type { ToolConnectorDefinition } from "../types/tool.types";
 
 interface Props {
-  tool: BuiltinToolDefinition | null;
+  tool: ToolConnectorDefinition | null;
   open: boolean;
   pending?: boolean;
   onOpenChange: (open: boolean) => void;

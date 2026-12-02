@@ -1,9 +1,9 @@
 import { Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { BuiltinToolDefinition } from "../types/tool.types";
+import type { ToolConnectorDefinition } from "../types/tool.types";
 
-export function ToolCard({ tool, onSelect }: { tool: BuiltinToolDefinition; onSelect: () => void }) {
+export function ToolCard({ tool, onSelect }: { tool: ToolConnectorDefinition; onSelect: () => void }) {
   return (
     <button type="button" onClick={onSelect} className="text-left">
       <Card className="h-full min-h-40 transition-colors hover:border-primary/40 hover:bg-muted/20">

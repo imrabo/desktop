@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, Trash2 } from "lucide-react";
@@ -22,7 +22,6 @@ const DEFAULT_AGENT: Agent = {
   description: "",
   model: "default",
   enabledTools: [],
-  enabledConnectorToolIds: [],
   enabled: true,
   instructions: "",
   systemPrompt: "",
@@ -59,7 +58,6 @@ export default function AgentDetailPage() {
   const [capabilities, setCapabilities] = useState("");
   const [memoryMode, setMemoryMode] = useState<"shared" | "isolated" | "hybrid">("hybrid");
   const [enabledToolIds, setEnabledToolIds] = useState<string[]>([]);
-  const [enabledConnectorToolIds, setEnabledConnectorToolIds] = useState<string[]>([]);
   const [requiredConnectorIds, setRequiredConnectorIds] = useState<string[]>([]);
   const [optionalConnectorIds, setOptionalConnectorIds] = useState<string[]>([]);
   const [maxToolRounds, setMaxToolRounds] = useState(4);
@@ -70,8 +68,6 @@ export default function AgentDetailPage() {
 
   const current = agentQuery.data ?? (isNew ? DEFAULT_AGENT : undefined);
   const toolItems = toolsQuery.data ?? [];
-  const builtinTools = useMemo(() => toolItems.filter((tool) => tool.source !== "connector"), [toolItems]);
-  const connectorTools = useMemo(() => toolItems.filter((tool) => tool.source === "connector"), [toolItems]);
   const availableConnectors = connectorsQuery.data ?? [];
   const active = !!current && (settings?.selectedAgentId ?? "default") === current.id;
 
@@ -86,8 +82,7 @@ export default function AgentDetailPage() {
     setUseGlobalSystemPrompt(current.useGlobalSystemPrompt ?? true);
     setCapabilities((current.capabilities ?? []).join(", "));
     setMemoryMode(current.memoryMode ?? "hybrid");
-    setEnabledToolIds(current.enabledTools ?? []);
-    setEnabledConnectorToolIds(current.enabledConnectorToolIds ?? []);
+    setEnabledToolIds([...new Set([...(current.enabledTools ?? []), ...(current.enabledConnectorToolIds ?? [])])]);
     setRequiredConnectorIds(current.requiredConnectorIds ?? []);
     setOptionalConnectorIds(current.optionalConnectorIds ?? []);
     setMaxToolRounds(current.maxToolRounds ?? current.maxIterations ?? 4);
@@ -111,7 +106,8 @@ export default function AgentDetailPage() {
         modelProfileId: modelProfileId || undefined,
         enabled,
         enabledTools: enabledToolIds,
-        enabledConnectorToolIds,
+        toolSelectionConfigured: true,
+        enabledConnectorToolIds: toolItems.filter((tool) => tool.connectorId !== "imrabo-core" && enabledToolIds.includes(tool.id)).map((tool) => tool.id),
         instructions,
         systemPrompt,
         useGlobalSystemPrompt,
@@ -186,14 +182,19 @@ export default function AgentDetailPage() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Built-in tool permissions</CardTitle><CardDescription>Global tool enablement is managed on each tool's detail page. This list controls which enabled tools this agent may use.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Tool permissions</CardTitle><CardDescription>Choose which globally enabled tools this agent may call. Installation and global enablement are managed on each tool's detail page.</CardDescription></CardHeader>
           <CardContent className="grid gap-2 sm:grid-cols-2">
-            {builtinTools.map((tool) => <label key={tool.id} className="flex items-start gap-2 rounded-lg border p-3"><input type="checkbox" checked={enabledToolIds.includes(tool.id)} disabled={!tool.available || !tool.enabled} onChange={(event) => setEnabledToolIds((currentIds) => toggleId(currentIds, tool.id, event.target.checked))} className="mt-1" /><span className="min-w-0"><span className="block text-sm font-medium">{tool.name}</span><span className="block text-xs text-muted-foreground">{tool.enabled ? tool.description : tool.available ? "Enable this tool from its detail page first." : tool.availabilityReason}</span></span></label>)}
+            {toolItems.map((tool) => {
+              const coreConnector = tool.connectorId === "imrabo-core";
+              const dependencySelected = coreConnector || requiredConnectorIds.includes(tool.connectorId) || optionalConnectorIds.includes(tool.connectorId);
+              const selectable = tool.available && tool.enabled && dependencySelected;
+              return <label key={tool.id} className="flex items-start gap-2 rounded-lg border p-3"><input type="checkbox" checked={enabledToolIds.includes(tool.id)} disabled={!selectable} onChange={(event) => setEnabledToolIds((currentIds) => toggleId(currentIds, tool.id, event.target.checked))} className="mt-1" /><span className="min-w-0"><span className="block text-sm font-medium">{tool.name}</span><span className="block text-xs text-muted-foreground">{!tool.available ? tool.availabilityReason : !tool.enabled ? "Enable this tool from its detail page first." : !dependencySelected ? "Select this connector as a required or optional dependency below." : tool.description}</span></span></label>;
+            })}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Connector dependencies and tools</CardTitle><CardDescription>Select installed connectors and specific connector functions available to this agent.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Connector dependencies</CardTitle><CardDescription>Select installed connectors that this agent requires or may use. Individual tool permissions are configured in the unified list above.</CardDescription></CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
               {availableConnectors.map((connector) => (
@@ -233,12 +234,6 @@ export default function AgentDetailPage() {
                 </div>
               ))}
               {availableConnectors.length === 0 && <p className="text-sm text-muted-foreground">Install and connect connectors from the Connectors page first.</p>}
-            </div>
-            <div className="space-y-2">
-              <h3 className="text-sm font-medium">Allowed connector functions</h3>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {connectorTools.map((tool) => <label key={tool.id} className="flex items-start gap-2 rounded-lg border p-3"><input type="checkbox" checked={enabledConnectorToolIds.includes(tool.id)} disabled={!tool.available || !tool.enabled || !(requiredConnectorIds.includes(tool.connectorId ?? "") || optionalConnectorIds.includes(tool.connectorId ?? ""))} onChange={(event) => setEnabledConnectorToolIds((ids) => toggleId(ids, tool.id, event.target.checked))} className="mt-1" /><span className="min-w-0"><span className="block text-sm font-medium">{tool.name}</span><span className="block text-xs text-muted-foreground">{tool.description}</span></span></label>)}
-              </div>
             </div>
           </CardContent>
         </Card>

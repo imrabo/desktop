@@ -2,6 +2,8 @@ export { default as ToolsPage } from "./pages/ToolsPage";
 export { useBuiltinTools, useSetBuiltinToolEnabled } from "./hooks/useBuiltinTools";
 export { useTools, useSetToolEnabled } from "./hooks/useTools";
 export {
+  listCoreConnectorTools,
+  setCoreConnectorToolEnabled,
   listBuiltinTools,
   setBuiltinToolEnabled,
   listAllTools,

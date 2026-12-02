@@ -9,4 +9,5 @@ export {
   getConnectorSecretRef,
   getConnectorToolDefinitions,
   executeConnectorTool,
+  registerConnectorExecutor,
 } from "./connectorRuntime";

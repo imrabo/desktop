@@ -19,11 +19,12 @@ import {
   updateMemoryInputSchema,
   deleteMemoryInputSchema,
 } from "../schemas/tool.schema";
-import type { BuiltinToolDefinition, BuiltinToolSettings, ToolExecutionContext } from "../types/tool.types";
+import type { BuiltinToolSettings, ToolExecutionContext, ToolConnectorDefinition } from "../types/tool.types";
 
-const SETTINGS_KEY = "builtin-tool-settings";
+const SETTINGS_KEY = "tool-connector-settings";
+const LEGACY_SETTINGS_KEY = "builtin-tool-settings";
 
-const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
+const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId" | "executorId" | "connectorToolName">[] = [
   {
     id: "calculator",
     name: "Calculator",
@@ -683,20 +684,27 @@ const toolCatalog: Omit<BuiltinToolDefinition, "enabled">[] = [
 type JsonSchema = Record<string, unknown>;
 
 async function enabledSettings(): Promise<BuiltinToolSettings> {
-  return readJson<BuiltinToolSettings>(SETTINGS_KEY, { enabledById: {} });
+  const current = await readJson<BuiltinToolSettings | null>(SETTINGS_KEY, null);
+  if (current?.enabledById) return current;
+  const legacy = await readJson<BuiltinToolSettings>(LEGACY_SETTINGS_KEY, { enabledById: {} });
+  await writeJson<BuiltinToolSettings>(SETTINGS_KEY, legacy);
+  return legacy;
 }
 
-export async function listBuiltinTools(): Promise<BuiltinToolDefinition[]> {
+export async function listCoreConnectorTools(): Promise<ToolConnectorDefinition[]> {
   const settings = await enabledSettings();
-  return toolCatalog.map((tool) => ({
+  return coreConnectorTools.map((tool) => ({
     ...tool,
     outputSchema: tool.outputSchema ?? { type: "object", description: "Structured JSON result returned by this tool." },
     enabled: tool.available && (settings.enabledById[tool.id] ?? tool.defaultEnabled),
+    connectorId: "imrabo-core",
+    executorId: "native-tools",
+    connectorToolName: tool.id,
   }));
 }
 
-export async function setBuiltinToolEnabled(id: string, enabled: boolean): Promise<BuiltinToolDefinition> {
-  const tool = toolCatalog.find((item) => item.id === id);
+export async function setCoreConnectorToolEnabled(id: string, enabled: boolean): Promise<ToolConnectorDefinition> {
+  const tool = coreConnectorTools.find((item) => item.id === id);
   if (!tool) throw new Error(`Unknown built-in tool: ${id}`);
   if (!tool.available && enabled) throw new Error(tool.availabilityReason ?? "This tool is unavailable.");
 
@@ -705,12 +713,16 @@ export async function setBuiltinToolEnabled(id: string, enabled: boolean): Promi
     enabledById: { ...settings.enabledById, [id]: enabled },
   });
 
-  const updated = await listBuiltinTools();
+  const updated = await listCoreConnectorTools();
   return updated.find((item) => item.id === id)!;
 }
 
+/** @deprecated Use listCoreConnectorTools. */
+export const listBuiltinTools = listCoreConnectorTools;
+/** @deprecated Use setCoreConnectorToolEnabled. */
+export const setBuiltinToolEnabled = setCoreConnectorToolEnabled;
 
-function connectorToolCategory(category: string): BuiltinToolDefinition["category"] {
+function connectorToolCategory(category: string): ToolConnectorDefinition["category"] {
   const normalized = category.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ");
   if (normalized.includes("browser")) return "Browser";
   if (normalized.includes("web") || normalized.includes("search")) return "Web";
@@ -722,13 +734,13 @@ function connectorToolCategory(category: string): BuiltinToolDefinition["categor
   return "Connectors";
 }
 
-export async function listAllTools(): Promise<BuiltinToolDefinition[]> {
+export async function listAllTools(): Promise<ToolConnectorDefinition[]> {
   const [builtins, connectors] = await Promise.all([
-    listBuiltinTools(),
+    listCoreConnectorTools(),
     import("@/features/catalog/services/connectorRuntime").then((module) => module.listInstalledConnectors()),
   ]);
 
-  const connectorTools: BuiltinToolDefinition[] = connectors.flatMap((connector) =>
+  const connectorTools: ToolConnectorDefinition[] = connectors.flatMap((connector) =>
     connector.runtimeTools.map((tool) => ({
       id: `${connector.id}__${tool.name}`,
       name: `${connector.name}: ${tool.name}`,
@@ -741,77 +753,49 @@ export async function listAllTools(): Promise<BuiltinToolDefinition[]> {
       enabled: connector.connected && connector.enabled && connector.enabledToolNames.includes(tool.name),
       parameters: tool.inputSchema,
       outputSchema: { type: "object", description: "Connector-defined structured result." },
-      source: "connector" as const,
+      executorId: "installed-connector",
       connectorId: connector.id,
       connectorToolName: tool.name,
     })),
   );
 
-  return [...builtins.map((tool) => ({ ...tool, source: "builtin" as const })), ...connectorTools];
+  return [...builtins, ...connectorTools];
 }
 
-export async function setToolEnabled(id: string, enabled: boolean): Promise<BuiltinToolDefinition> {
-  const builtin = toolCatalog.find((tool) => tool.id === id);
-  if (builtin) {
-    const updated = await setBuiltinToolEnabled(id, enabled);
-    return { ...updated, source: "builtin" };
-  }
+type ToolConnectorController = (tool: ToolConnectorDefinition, enabled: boolean) => Promise<void>;
+const toolConnectorControllers = new Map<string, ToolConnectorController>();
 
-  const separator = id.indexOf("__");
-  if (separator < 1) throw new Error(`Unknown tool: ${id}`);
-  const connectorId = id.slice(0, separator);
-  const toolName = id.slice(separator + 2);
-  const { setConnectorToolEnabled } = await import("@/features/catalog/services/connectorRuntime");
-  const updated = await setConnectorToolEnabled(connectorId, toolName, enabled);
-  const tool = updated.runtimeTools.find((item) => item.name === toolName);
-  if (!tool) throw new Error("Connector tool was not found after updating its state.");
-
-  return {
-    id,
-    name: `${updated.name}: ${tool.name}`,
-    description: tool.description,
-    category: connectorToolCategory(updated.category),
-    permission: `Connector: ${updated.name}`,
-    available: updated.connected,
-    enabled: updated.connected && updated.enabled && updated.enabledToolNames.includes(tool.name),
-    defaultEnabled: false,
-    parameters: tool.inputSchema,
-    outputSchema: { type: "object", description: "Connector-defined structured result." },
-    source: "connector",
-    connectorId,
-    connectorToolName: toolName,
-  };
+export function registerToolConnectorController(executorId: string, controller: ToolConnectorController): () => void {
+  if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(executorId)) throw new Error("Tool connector executor ID is invalid.");
+  toolConnectorControllers.set(executorId, controller);
+  return () => { if (toolConnectorControllers.get(executorId) === controller) toolConnectorControllers.delete(executorId); };
 }
+
+export async function setToolEnabled(id: string, enabled: boolean): Promise<ToolConnectorDefinition> {
+  const current = (await listAllTools()).find((tool) => tool.id === id);
+  if (!current) throw new Error(`Unknown tool connector function: ${id}`);
+  if (enabled && !current.available) throw new Error(current.availabilityReason ?? "This tool is unavailable.");
+  const controller = toolConnectorControllers.get(current.executorId);
+  if (!controller) throw new Error(`No enablement controller is registered for "${current.executorId}".`);
+  await controller(current, enabled);
+  const updated = (await listAllTools()).find((tool) => tool.id === id);
+  if (!updated) throw new Error("Tool connector function disappeared after updating its state.");
+  return updated;
+}
+
 
 export async function getEnabledToolDefinitions(
   allowlist?: string[],
   options: { allowAgentDelegation?: boolean } = {},
 ) {
-  const tools = await listBuiltinTools();
-  const builtinDefinitions = tools
-    .filter((tool) =>
-      tool.enabled &&
+  return (await listAllTools())
+    .filter((tool) => tool.available && tool.enabled &&
       (!allowlist || allowlist.includes(tool.id)) &&
-      (options.allowAgentDelegation !== false || !["run_agent", "list_agents"].includes(tool.id)),
-    )
+      (options.allowAgentDelegation !== false || !["run_agent", "list_agents"].includes(tool.id)))
     .map((tool) => ({
       type: "function" as const,
-      function: {
-        name: tool.id,
-        description: tool.description,
-        parameters: tool.parameters as JsonSchema,
-      },
+      function: { name: tool.id, description: tool.description, parameters: tool.parameters as JsonSchema },
     }));
-
-  const { getConnectorToolDefinitions } = await import("@/features/catalog/services/connectorRuntime");
-  const connectorDefinitions = await getConnectorToolDefinitions();
-
-  return [
-    ...builtinDefinitions,
-    ...connectorDefinitions.filter((tool) =>
-      !allowlist || allowlist.includes(tool.function.name),
-    ),
-  ];
 }
 
 function safeCalculate(source: string): number {
@@ -1542,6 +1526,15 @@ export async function executeBuiltinTool(
   }
 }
 
+type RegisteredToolExecutor = (tool: ToolConnectorDefinition, args: Record<string, unknown>, context: ToolExecutionContext) => Promise<unknown> | unknown;
+const toolExecutors = new Map<string, RegisteredToolExecutor>();
+
+export function registerToolExecutor(executorId: string, executor: RegisteredToolExecutor): () => void {
+  if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(executorId)) throw new Error("Tool executor ID is invalid.");
+  toolExecutors.set(executorId, executor);
+  return () => { if (toolExecutors.get(executorId) === executor) toolExecutors.delete(executorId); };
+}
+
 export async function executeEnabledToolCall(
   id: string,
   rawArguments: string,
@@ -1557,13 +1550,29 @@ export async function executeEnabledToolCall(
     throw new Error(`Tool "${id}" arguments were not valid JSON.`);
   }
 
-  if (toolCatalog.some((tool) => tool.id === id)) {
-    const result = await executeBuiltinTool(id, JSON.parse(rawArguments || "{}"), {
-      allowAgentDelegation: options.allowAgentDelegation,
-    });
-    return JSON.stringify(result);
+  const registered = (await listAllTools()).find((tool) => tool.id === id);
+  if (!registered || !registered.available || !registered.enabled) {
+    throw new Error(`Tool "${id}" is not installed, available, and enabled.`);
   }
-
-  const { executeConnectorTool } = await import("@/features/catalog/services/connectorRuntime");
-  return executeConnectorTool(id, rawArguments);
+  const executor = toolExecutors.get(registered.executorId);
+  if (!executor) throw new Error(`No executor is registered for connector "${registered.connectorId}".`);
+  const args = JSON.parse(rawArguments || "{}") as Record<string, unknown>;
+  const result = await executor(registered, args, { allowAgentDelegation: options.allowAgentDelegation });
+  return typeof result === "string" ? result : JSON.stringify(result) ?? "null";
 }
+
+
+registerToolConnectorController("native-tools", async (tool, enabled) => {
+  await setCoreConnectorToolEnabled(tool.connectorToolName ?? tool.id, enabled);
+});
+registerToolConnectorController("installed-connector", async (tool, enabled) => {
+  const { setConnectorToolEnabled } = await import("@/features/catalog/services/connectorRuntime");
+  await setConnectorToolEnabled(tool.connectorId, tool.connectorToolName ?? tool.id, enabled);
+});
+registerToolExecutor("native-tools", (tool, args, context) =>
+  executeBuiltinTool(tool.connectorToolName ?? tool.id, args, context),
+);
+registerToolExecutor("installed-connector", async (tool, args) => {
+  const { executeConnectorTool } = await import("@/features/catalog/services/connectorRuntime");
+  return executeConnectorTool(tool.id, JSON.stringify(args));
+});

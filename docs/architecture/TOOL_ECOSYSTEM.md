@@ -1,6 +1,13 @@
 # ImRabo Desktop Tool Ecosystem
 
-## Current built-in catalog
+## Unified tool connector model
+
+Native capabilities and installed API/MCP integrations share the same `ToolConnectorDefinition` contract: connector identity, executor identity, tool metadata, availability, enablement, permissions, and input schema. There is no local/remote connector type. The executor identifier selects an implementation, and custom connector executors can provide discovery and execution without changing the tool model.
+
+The Tools page and model function list consume the unified catalog. Agent permissions select from that same catalog. Connector dependencies remain prerequisite configuration, not a separate tool-function catalog. Existing native tool IDs, saved built-in enablement values, and legacy agent connector selections remain compatible.
+
+
+## Native connector catalog
 
 The desktop registry contains 61 built-in tool definitions (59 available native handlers and 2 intentionally unavailable legacy entries). Each tool is independently enableable, has a JSON input schema, and is filtered through the agent tool allowlist.
 
@@ -35,7 +42,7 @@ Text diff uses an ordered longest-common-subsequence comparison with a 2,000-lin
 
 ## Runtime ownership
 
-### Native built-ins
+### Native connector executor
 
 The installed Tauri application owns workspace file operations. All paths are relative to the app-managed workspace and are resolved with traversal and symlink-escape checks. File copy/move refuses to overwrite an existing destination. Directory deletion is deliberately non-recursive and therefore only succeeds for empty directories.
 
@@ -58,6 +65,7 @@ The native coding tools currently operate on source files inside the managed wor
 - `http_request` supports GET, POST, PUT, PATCH and DELETE over public HTTPS URLs, with redirects rejected and response bodies bounded.
 - `webhook_trigger` sends a JSON POST payload to an HTTPS endpoint.
 - API connectors support manifest-defined HTTPS operations and credentials stored through the desktop secret manager.
+- Connector manifests may specify a registered `executorId`; that executor provides discovery and execution without adding a local/remote connector type.
 - MCP connectors use remote HTTP Streamable HTTP/SSE-style JSON-RPC, discover `tools/list`, and dispatch `tools/call`. MCP tools are registered dynamically.
 - Authenticated or sensitive API/webhook calls should use a configured connector so credentials remain in the secret store rather than being included in model arguments.
 

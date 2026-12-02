@@ -1,7 +1,7 @@
 import { getAgent } from "./agentService";
 import { sendMessage } from "@/features/chat/services/chatService";
 import { listInstalledConnectors } from "@/features/catalog/services/connectorRuntime";
-import { listBuiltinTools } from "@/features/tools/services/toolRegistry";
+import { listAllTools } from "@/features/tools/services/toolRegistry";
 import type { ChatMessage } from "@/features/chat/types/chat.types";
 import type { Agent } from "../types/agent.types";
 
@@ -46,18 +46,23 @@ export async function resolveAgentExecutionConfig(agentId?: string): Promise<Age
       .filter((tool) => connector.enabledToolNames.includes(tool.name))
       .map((tool) => `${connector.id}__${tool.name}`));
 
-  const connectorToolIds = agent.enabledConnectorToolIds
-    ? availableConnectorToolIds.filter((id) => agent!.enabledConnectorToolIds!.includes(id))
+  const allTools = await listAllTools();
+  const selectedToolIds = new Set([...(agent.enabledTools ?? []), ...(agent.enabledConnectorToolIds ?? [])]);
+  const nativeToolIds = allTools
+    .filter((tool) => tool.connectorId === "imrabo-core" && tool.available && tool.enabled)
+    .filter((tool) => (!agent.toolSelectionConfigured && agent.id === "default" && selectedToolIds.size === 0) || selectedToolIds.has(tool.id))
+    .map((tool) => tool.id);
+  const connectorSelectionWasSpecified =
+    agent.toolSelectionConfigured === true ||
+    agent.enabledConnectorToolIds !== undefined ||
+    availableConnectorToolIds.some((id) => selectedToolIds.has(id));
+  const connectorToolIds = connectorSelectionWasSpecified
+    ? availableConnectorToolIds.filter((id) => selectedToolIds.has(id))
     : availableConnectorToolIds;
-
-  let enabledBuiltinIds = agent.enabledTools ?? [];
-  if (agent.id === "default" && enabledBuiltinIds.length === 0) {
-    enabledBuiltinIds = (await listBuiltinTools()).filter((tool) => tool.available && tool.enabled).map((tool) => tool.id);
-  }
 
   return {
     agent,
-    toolAllowlist: [...new Set([...enabledBuiltinIds, ...connectorToolIds])],
+    toolAllowlist: [...new Set([...nativeToolIds, ...connectorToolIds])],
     allowAgentDelegation: (agent.maxDelegationDepth ?? 1) > 0,
   };
 }

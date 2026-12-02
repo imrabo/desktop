@@ -53,7 +53,7 @@ export default function ToolsPage() {
       <div className="mx-auto max-w-6xl space-y-6 p-6 md:p-8">
         <header>
           <h1 className="text-2xl font-semibold tracking-tight">Tools</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Browse the built-in and connected tool catalog. Open a tool to inspect its schema, permissions, and availability.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Browse the unified tool connector catalog. Open a tool to inspect its schema, permissions, and availability.</p>
         </header>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:max-w-sm"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tools..." className="pl-9" /></div>
