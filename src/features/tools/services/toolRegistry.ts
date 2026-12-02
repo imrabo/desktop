@@ -79,7 +79,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
     available: isTauri(),
     availabilityReason: "Available in the installed desktop application.",
     defaultEnabled: true,
-    parameters: { type: "object", properties: { path: { type: "string", description: "Workspace-relative path." } }, required: ["path"], additionalProperties: false },
+    parameters: { type: "object", properties: { path: { type: "string", description: "Workspace-relative path, or an absolute path inside an authorized project folder." } }, required: ["path"], additionalProperties: false },
   },
   {
     id: "write_file",
@@ -101,7 +101,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
     available: isTauri(),
     availabilityReason: "Available in the installed desktop application.",
     defaultEnabled: true,
-    parameters: { type: "object", properties: { path: { type: "string", description: "Workspace-relative directory. Empty string means workspace root." } }, additionalProperties: false },
+    parameters: { type: "object", properties: { path: { type: "string", description: "Workspace-relative or authorized absolute directory. Empty string means the managed workspace root." } }, additionalProperties: false },
   },
   {
     id: "search_workspace",
@@ -326,7 +326,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "delete_file",
     name: "Delete workspace file",
-    description: "Delete a file from the managed workspace.",
+    description: "Delete a file from the managed workspace or an authorized project folder.",
     category: "Workspace",
     permission: "Workspace delete",
     available: isTauri(),
@@ -337,7 +337,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "create_directory",
     name: "Create workspace directory",
-    description: "Create a directory inside the managed workspace.",
+    description: "Create a directory inside the managed workspace or an authorized project folder.",
     category: "Workspace",
     permission: "Workspace write",
     available: isTauri(),
@@ -348,7 +348,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "delete_directory",
     name: "Delete empty workspace directory",
-    description: "Delete an empty directory inside the managed workspace. Non-empty directories are not recursively deleted.",
+    description: "Delete an empty directory inside the managed workspace or an authorized project folder. Non-empty directories are not recursively deleted.",
     category: "Workspace",
     permission: "Workspace delete",
     available: isTauri(),
@@ -403,7 +403,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "search_files",
     name: "Search workspace filenames",
-    description: "Search file and directory names inside the managed workspace.",
+    description: "Search file and directory names inside the managed workspace or an authorized project folder.",
     category: "Workspace",
     permission: "Workspace read",
     available: isTauri(),
@@ -425,7 +425,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "code_read_file",
     name: "Read source file",
-    description: "Read a UTF-8 source file from the managed workspace.",
+    description: "Read a UTF-8 source file from the managed workspace or an authorized project folder.",
     category: "Coding",
     permission: "Workspace read",
     available: isTauri(),
