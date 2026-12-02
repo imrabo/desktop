@@ -19,43 +19,85 @@ fn authorized_roots_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 fn load_authorized_roots(app: &AppHandle) -> Result<Vec<PathBuf>, String> {
     let file = authorized_roots_path(app)?;
-    if !file.exists() { return Ok(Vec::new()); }
+    if !file.exists() {
+        return Ok(Vec::new());
+    }
+
     let raw = fs::read_to_string(file).map_err(|error| error.to_string())?;
-    let stored: AuthorizedRoots = serde_json::from_str(&raw).map_err(|error| format!("Unable to read authorized folders: {error}"))?;
-    Ok(stored.paths.into_iter().filter_map(|path| PathBuf::from(path).canonicalize().ok()).filter(|path| path.is_dir()).collect())
+    let stored: AuthorizedRoots = serde_json::from_str(&raw)
+        .map_err(|error| format!("Unable to read authorized folders: {error}"))?;
+
+    Ok(stored
+        .paths
+        .into_iter()
+        .filter_map(|path| PathBuf::from(path).canonicalize().ok())
+        .filter(|path| path.is_dir())
+        .collect())
 }
 
 fn save_authorized_roots(app: &AppHandle, roots: &[PathBuf]) -> Result<(), String> {
     let file = authorized_roots_path(app)?;
-    let stored = AuthorizedRoots { paths: roots.iter().map(|path| path.to_string_lossy().into_owned()).collect() };
+    let stored = AuthorizedRoots {
+        paths: roots
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect(),
+    };
     let temp = file.with_extension("tmp");
-    fs::write(&temp, serde_json::to_vec_pretty(&stored).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
+    fs::write(
+        &temp,
+        serde_json::to_vec_pretty(&stored).map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| error.to_string())?;
     fs::rename(temp, file).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub fn authorize_workspace_root(app: AppHandle, path: String) -> Result<Vec<String>, String> {
-    if path.trim().is_empty() { return Err("Select a project folder path first.".into()); }
-    let selected = PathBuf::from(path).canonicalize().map_err(|error| format!("Unable to access selected folder: {error}"))?;
-    if !selected.is_dir() { return Err("The selected path is not a directory.".into()); }
+    if path.trim().is_empty() {
+        return Err("Select a project folder path first.".into());
+    }
+
+    let selected = PathBuf::from(path)
+        .canonicalize()
+        .map_err(|error| format!("Unable to access selected folder: {error}"))?;
+    if !selected.is_dir() {
+        return Err("The selected path is not a directory.".into());
+    }
+
     let mut roots = load_authorized_roots(&app)?;
-    if !roots.iter().any(|root| root == &selected) { roots.push(selected); }
+    if !roots.iter().any(|root| root == &selected) {
+        roots.push(selected);
+    }
     save_authorized_roots(&app, &roots)?;
-    Ok(roots.iter().map(|root| root.to_string_lossy().into_owned()).collect())
+
+    Ok(roots
+        .iter()
+        .map(|root| root.to_string_lossy().into_owned())
+        .collect())
 }
 
 #[tauri::command]
 pub fn list_authorized_workspace_roots(app: AppHandle) -> Result<Vec<String>, String> {
-    Ok(load_authorized_roots(&app)?.iter().map(|root| root.to_string_lossy().into_owned()).collect())
+    Ok(load_authorized_roots(&app)?
+        .iter()
+        .map(|root| root.to_string_lossy().into_owned())
+        .collect())
 }
 
 #[tauri::command]
 pub fn revoke_workspace_root(app: AppHandle, path: String) -> Result<Vec<String>, String> {
-    let target = PathBuf::from(&path).canonicalize().unwrap_or_else(|_| PathBuf::from(&path));
+    let target = PathBuf::from(&path)
+        .canonicalize()
+        .unwrap_or_else(|_| PathBuf::from(&path));
     let mut roots = load_authorized_roots(&app)?;
     roots.retain(|root| root != &target);
     save_authorized_roots(&app, &roots)?;
-    Ok(roots.iter().map(|root| root.to_string_lossy().into_owned()).collect())
+
+    Ok(roots
+        .iter()
+        .map(|root| root.to_string_lossy().into_owned())
+        .collect())
 }
 
 #[derive(Debug, Serialize)]
@@ -112,23 +154,32 @@ fn validate_relative_path(raw: &str) -> Result<PathBuf, String> {
 
 fn resolve_from_root(root: &Path, relative: &Path) -> Result<PathBuf, String> {
     let mut candidate = root.to_path_buf();
+
     for component in relative.components() {
         match component {
             std::path::Component::Normal(part) => candidate.push(part),
             std::path::Component::CurDir => continue,
             _ => return Err("Invalid workspace path.".into()),
         }
+
         match fs::symlink_metadata(&candidate) {
             Ok(_) => {
-                candidate = candidate.canonicalize().map_err(|error| format!("Unable to resolve workspace path: {error}"))?;
+                candidate = candidate
+                    .canonicalize()
+                    .map_err(|error| format!("Unable to resolve workspace path: {error}"))?;
                 if !candidate.starts_with(root) {
-                    return Err("Workspace paths cannot resolve outside the authorized folder.".into());
+                    return Err(
+                        "Workspace paths cannot resolve outside the authorized folder.".into(),
+                    );
                 }
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
-            Err(error) => return Err(format!("Unable to inspect workspace path: {error}")),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(format!("Unable to inspect workspace path: {error}"));
+            }
         }
     }
+
     if !candidate.starts_with(root) {
         return Err("Workspace paths cannot resolve outside the authorized folder.".into());
     }
@@ -138,6 +189,7 @@ fn resolve_from_root(root: &Path, relative: &Path) -> Result<PathBuf, String> {
 fn resolve(app: &AppHandle, raw: &str) -> Result<PathBuf, String> {
     let normalized = raw.replace('\\', "/");
     let supplied = Path::new(&normalized);
+
     if supplied.is_absolute() {
         // Canonicalize existing targets and the parent of a new file. This
         // normalizes Windows drive paths, case, and extended-length prefixes
@@ -147,22 +199,34 @@ fn resolve(app: &AppHandle, raw: &str) -> Result<PathBuf, String> {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let parent = supplied.parent().ok_or("Invalid absolute file path.")?;
                 let name = supplied.file_name().ok_or("Invalid absolute file path.")?;
-                parent.canonicalize()
-                    .map_err(|parent_error| format!("Unable to resolve project folder: {parent_error}"))?
+                parent
+                    .canonicalize()
+                    .map_err(|parent_error| {
+                        format!("Unable to resolve project folder: {parent_error}")
+                    })?
                     .join(name)
             }
-            Err(error) => return Err(format!("Unable to resolve absolute path: {error}")),
+            Err(error) => {
+                return Err(format!("Unable to resolve absolute path: {error}"));
+            }
         };
+
         let roots = load_authorized_roots(app)?;
         for root in roots {
             if let Ok(relative) = absolute.strip_prefix(&root) {
                 return resolve_from_root(&root, relative);
             }
         }
-        return Err("This absolute path is outside ImRabo's managed workspace and has not been authorized. Add its project folder in Tools > Workspace file explorer first.".into());
+
+        return Err(
+            "This absolute path is outside ImRabo's managed workspace and has not been authorized. Add its project folder in Tools > Workspace file explorer first."
+                .into(),
+        );
     }
 
-    let root = workspace_path(app)?.canonicalize().map_err(|error| format!("Unable to resolve workspace root: {error}"))?;
+    let root = workspace_path(app)?
+        .canonicalize()
+        .map_err(|error| format!("Unable to resolve workspace root: {error}"))?;
     let relative = validate_relative_path(raw)?;
     resolve_from_root(&root, &relative)
 }
