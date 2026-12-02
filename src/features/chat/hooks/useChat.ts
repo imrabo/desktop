@@ -50,8 +50,12 @@ export function useChat(conversationId?: string) {
   const updateAssistant = useCallback((update: (message: ChatMessage) => ChatMessage) => {
     const current = messagesRef.current;
     const last = current[current.length - 1];
-    if (!last || last.role !== "assistant") return;
-    const updated = [...current.slice(0, -1), update(last)];
+    const assistant = last?.role === "assistant"
+      ? last
+      : { id: crypto.randomUUID(), role: "assistant" as const, content: "", createdAt: new Date().toISOString() };
+    const updated = last?.role === "assistant"
+      ? [...current.slice(0, -1), update(assistant)]
+      : [...current, update(assistant)];
     messagesRef.current = updated;
     setMessages(updated);
     void persist(updated);
