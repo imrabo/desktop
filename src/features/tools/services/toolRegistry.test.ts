@@ -222,7 +222,9 @@ describe("built-in tool catalog", () => {
         path === "" ? [{ path: "src", name: "src", is_directory: true }] :
         path === "src" ? [{ path: "src/app.ts", name: "app.ts", is_directory: false }] : []);
       mocks.files.set("src/app.ts", "first line\nneedle in source");
-      if (id === "code_read_file") mocks.files.set("src/app.ts", "source");
+    }
+    if (id === "code_read_file") {
+      mocks.files.set("src/app.ts", "source");
     }
 
     const result = JSON.parse(await executeEnabledToolCall(id, JSON.stringify(args), { allowlist: [id], allowAgentDelegation: true }));
