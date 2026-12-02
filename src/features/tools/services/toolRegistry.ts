@@ -73,7 +73,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "read_file",
     name: "Read workspace file",
-    description: "Read a UTF-8 file inside the ImRabo-managed workspace.",
+    description: "Read a UTF-8 file inside the ImRabo-managed workspace or an explicitly authorized project folder. Accept workspace-relative paths or absolute paths within authorized roots.",
     category: "Workspace",
     permission: "Workspace read",
     available: isTauri(),
@@ -84,7 +84,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "write_file",
     name: "Write workspace file",
-    description: "Create or update a UTF-8 file inside the ImRabo-managed workspace.",
+    description: "Create or update a UTF-8 file inside the managed workspace or an explicitly authorized project folder.",
     category: "Workspace",
     permission: "Workspace write",
     available: isTauri(),
@@ -95,7 +95,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "list_directory",
     name: "List workspace directory",
-    description: "List files and folders in a workspace directory.",
+    description: "List files and folders in the managed workspace or an explicitly authorized project directory.",
     category: "Workspace",
     permission: "Workspace read",
     available: isTauri(),
@@ -414,7 +414,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "code_search",
     name: "Search source code",
-    description: "Search supported source and configuration files in the managed workspace.",
+    description: "Search supported source and configuration files in the managed workspace or an explicitly authorized project folder.",
     category: "Coding",
     permission: "Workspace read",
     available: isTauri(),
@@ -436,7 +436,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "code_write_file",
     name: "Write source file",
-    description: "Create or update a UTF-8 source file in the managed workspace.",
+    description: "Create or update a UTF-8 source file in the managed workspace or an explicitly authorized project folder.",
     category: "Coding",
     permission: "Workspace write",
     available: isTauri(),
@@ -535,7 +535,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "search_knowledge",
     name: "Search workspace knowledge",
-    description: "Search text files and documentation in the managed workspace.",
+    description: "Search text files and documentation in the managed workspace or an explicitly authorized project folder.",
     category: "Knowledge",
     permission: "Workspace read",
     available: isTauri(),
@@ -597,7 +597,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "get_workspace_info",
     name: "Workspace information",
-    description: "Return the exact managed workspace and memory directory paths.",
+    description: "Return the exact managed workspace and memory directory paths. External project folders must be explicitly authorized in Tools before file access.",
     category: "Workspace",
     permission: "Workspace read",
     available: isTauri(),
@@ -608,7 +608,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "file_preview",
     name: "Preview workspace file",
-    description: "Read a bounded preview of a UTF-8 file in the managed workspace.",
+    description: "Read a bounded preview of a UTF-8 file in the managed workspace or an explicitly authorized project folder.",
     category: "Workspace",
     permission: "Workspace read",
     available: isTauri(),
@@ -630,7 +630,7 @@ const coreConnectorTools: Omit<ToolConnectorDefinition, "enabled" | "connectorId
   {
     id: "find_duplicate_files",
     name: "Find duplicate workspace files",
-    description: "Find identical UTF-8 files in the managed workspace using SHA-256 checksums.",
+    description: "Find identical UTF-8 files in the managed workspace or an explicitly authorized project folder using SHA-256 checksums.",
     category: "Workspace",
     permission: "Workspace read",
     available: isTauri(),
