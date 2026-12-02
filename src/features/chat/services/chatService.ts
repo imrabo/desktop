@@ -2,13 +2,14 @@ import { getSettings } from "@/features/settings/services/settingsService";
 import { resolveModelProfile } from "@/features/models/services/modelService";
 import { executeEnabledToolCall, getEnabledToolDefinitions } from "@/features/tools/services/toolRegistry";
 import type { ModelProfile } from "@/features/models/types/model.types";
-import type { ChatMessage } from "../types/chat.types";
+import type { ChatMessage, ToolExecution } from "../types/chat.types";
 
 export interface SendMessageInput {
   history: ChatMessage[];
   signal?: AbortSignal;
   onToken?: (token: string) => void;
   onUsage?: (usage: { promptTokens?: number; completionTokens?: number }) => void;
+  onToolExecution?: (execution: ToolExecution) => void;
   toolAllowlist?: string[];
   allowAgentDelegation?: boolean;
   modelProfileId?: string;
@@ -245,6 +246,13 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
   let totalToolCalls = 0;
   let latestUsage: StreamResult["usage"] = {};
   let accumulatedContent = "";
+  const toolExecutions: ToolExecution[] = [];
+  const emitExecution = (execution: ToolExecution) => {
+    const index = toolExecutions.findIndex((item) => item.id === execution.id);
+    if (index < 0) toolExecutions.push(execution);
+    else toolExecutions[index] = execution;
+    input.onToolExecution?.(execution);
+  };
 
   for (let round = 0; round <= maxToolRounds; round += 1) {
     const finalTurn = round === maxToolRounds;
@@ -285,29 +293,64 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
 
     let remainingCalls = Math.max(0, maxToolCalls - totalToolCalls);
     for (const call of result.toolCalls) {
-      if (input.signal?.aborted) throw new DOMException("Tool execution cancelled.", "AbortError");
-      let toolContent: string;
+      const startedAt = new Date().toISOString();
+      const execution: ToolExecution = {
+        id: call.id,
+        name: call.function.name,
+        arguments: call.function.arguments,
+        status: "pending",
+      };
+      emitExecution(execution);
+
+      if (input.signal?.aborted) {
+        emitExecution({ ...execution, status: "cancelled", completedAt: new Date().toISOString() });
+        throw new DOMException("Tool execution cancelled.", "AbortError");
+      }
+
       if (remainingCalls <= 0) {
-        toolContent = JSON.stringify({ error: "This response reached its configured tool execution budget. Continue with the results already returned." });
-      } else {
-        remainingCalls -= 1;
-        totalToolCalls += 1;
-        try {
-          toolContent = await executeEnabledToolCall(call.function.name, call.function.arguments, {
-            allowlist: input.toolAllowlist,
-            allowAgentDelegation: input.allowAgentDelegation,
-          });
-        } catch (error) {
-          toolContent = JSON.stringify({
-            error: error instanceof Error ? error.message : "Tool execution failed.",
-          });
-        }
+        const result = JSON.stringify({ error: "This response reached its configured tool execution budget. Continue with the results already returned." });
+        emitExecution({ ...execution, status: "failed", error: "Tool execution budget reached.", result, completedAt: new Date().toISOString() });
+        apiMessages.push({ role: "tool", tool_call_id: call.id, content: result });
+        continue;
+      }
+
+      remainingCalls -= 1;
+      totalToolCalls += 1;
+      const executionStarted = performance.now();
+      emitExecution({ ...execution, status: "running", startedAt });
+      let toolContent: string;
+      try {
+        toolContent = await executeEnabledToolCall(call.function.name, call.function.arguments, {
+          allowlist: input.toolAllowlist,
+          allowAgentDelegation: input.allowAgentDelegation,
+        });
+        emitExecution({
+          ...execution,
+          status: "completed",
+          startedAt,
+          completedAt: new Date().toISOString(),
+          durationMs: Math.max(0, Math.round(performance.now() - executionStarted)),
+          result: toolContent.slice(0, 20_000),
+        });
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Tool execution failed.";
+        toolContent = JSON.stringify({ error: errorMessage });
+        emitExecution({
+          ...execution,
+          status: input.signal?.aborted ? "cancelled" : "failed",
+          startedAt,
+          completedAt: new Date().toISOString(),
+          durationMs: Math.max(0, Math.round(performance.now() - executionStarted)),
+          error: errorMessage,
+          result: toolContent,
+        });
       }
       apiMessages.push({
         role: "tool",
         tool_call_id: call.id,
         content: toolContent.slice(0, 20_000),
       });
+      if (input.signal?.aborted) throw new DOMException("Tool execution cancelled.", "AbortError");
     }
   }
 
@@ -323,5 +366,6 @@ export async function sendMessage(input: SendMessageInput): Promise<ChatMessage>
       promptTokens: latestUsage.promptTokens,
       completionTokens: latestUsage.completionTokens,
     },
+    toolExecutions,
   };
 }
