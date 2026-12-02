@@ -1,6 +1,9 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 export interface WorkspaceInfo { root: string; memory: string }
 export interface WorkspaceEntry { path: string; name: string; is_directory: boolean }
+export async function authorizeWorkspaceRoot(path: string): Promise<string[]> { if (!isTauri()) throw new Error("Folder authorization is available in the desktop application."); return invoke<string[]>("authorize_workspace_root", { path }); }
+export async function listAuthorizedWorkspaceRoots(): Promise<string[]> { if (!isTauri()) return []; return invoke<string[]>("list_authorized_workspace_roots"); }
+export async function revokeWorkspaceRoot(path: string): Promise<string[]> { if (!isTauri()) throw new Error("Folder authorization is available in the desktop application."); return invoke<string[]>("revoke_workspace_root", { path }); }
 export async function initializeWorkspace(): Promise<WorkspaceInfo | null> { if (!isTauri()) return null; return invoke<WorkspaceInfo>("initialize_workspace"); }
 export async function readWorkspaceFile(relativePath: string): Promise<string> { if (!isTauri()) throw new Error("Native workspace storage is available in the desktop application."); return invoke<string>("read_workspace_file", { relativePath }); }
 export async function writeWorkspaceFile(relativePath: string, content: string): Promise<void> { if (!isTauri()) throw new Error("Native workspace storage is available in the desktop application."); return invoke("write_workspace_file", { relativePath, content }); }
