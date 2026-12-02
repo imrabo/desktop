@@ -92,7 +92,7 @@ const entries = [
   { id: "find_duplicate_files", args: { maxFiles: 10 }, check: (result: unknown) => expect((result as { duplicates: unknown[] }).duplicates).toHaveLength(1) },
 
   { id: "calculator", args: { expression: "(25 * 4) / 2 + 8" }, expected: { result: 58 } },
-  { id: "advanced_calculator", args: { expression: "sqrt(81) + sin(pi / 2) + log10(100)" }, expected: { result: 12 } },
+  { id: "advanced_calculator", args: { expression: "sqrt(81) + sin(pi / 2) + log10(100)" }, expected: { result: 12, angleUnit: "radians", constants: { pi: Math.PI, e: Math.E } } },
   { id: "format_json", args: { json: "{\"outer\":{\"value\":1}}" }, expected: { json: "{\n  \"outer\": {\n    \"value\": 1\n  }\n}" } },
   { id: "text_statistics", args: { text: "The quick brown fox jumps over the lazy dog." }, expected: { characters: 44, words: 9, lines: 1 } },
   { id: "date_difference", args: { startDate: "2026-12-01", endDate: "2026-12-03" }, expected: { days: 2, startDate: "2026-12-01", endDate: "2026-12-03" } },
@@ -129,7 +129,7 @@ const entries = [
   { id: "code_search", args: { query: "needle" }, expected: { matches: [{ path: "src/app.ts", line: 2, text: "needle in source" }] } },
   { id: "code_read_file", args: { path: "src/app.ts" }, expected: { path: "src/app.ts", content: "source" } },
   { id: "code_write_file", args: { path: "src/new.ts", content: "export {}" }, expected: { path: "src/new.ts", saved: true } },
-  { id: "get_current_datetime", args: {}, check: (result: unknown) => expect((result as { iso: string }).iso).toMatch(/^\\d{4}-\\d{2}-\\d{2}T/) },
+  { id: "get_current_datetime", args: {}, check: (result: unknown) => expect((result as { iso: string }).iso).toMatch(/^\d{4}-\d{2}-\d{2}T/) },
   { id: "get_system_info", args: {}, check: (result: unknown) => expect((result as { platform: string }).platform).toBe("TestOS") },
   { id: "get_network_status", args: {}, expected: { online: true, effectiveType: "4g", downlinkMbps: 10, rttMs: 50, saveData: false } },
   { id: "show_notification", args: { title: "Test", body: "Notification body" }, expected: { shown: true } },
@@ -221,7 +221,8 @@ describe("built-in tool catalog", () => {
       mocks.listWorkspaceDirectory.mockImplementation(async (path: string) =>
         path === "" ? [{ path: "src", name: "src", is_directory: true }] :
         path === "src" ? [{ path: "src/app.ts", name: "app.ts", is_directory: false }] : []);
-      mocks.files.set("src/app.ts", "first line\\nneedle in source");
+      mocks.files.set("src/app.ts", "first line\nneedle in source");
+      if (id === "code_read_file") mocks.files.set("src/app.ts", "source");
     }
 
     const result = JSON.parse(await executeEnabledToolCall(id, JSON.stringify(args), { allowlist: [id], allowAgentDelegation: true }));
