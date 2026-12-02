@@ -111,7 +111,7 @@ export default function ToolsPage() {
           <CardHeader><CardTitle className="flex items-center gap-2"><Folder className="size-4" />Workspace file explorer</CardTitle><CardDescription>Browse the managed workspace or explicitly authorize an existing project folder on your computer.</CardDescription></CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-3 rounded-lg border p-3">
-              <div><p className="text-sm font-medium">Authorized project folders</p><p className="mt-1 text-xs text-muted-foreground">Add a folder such as P:\\project\\ImRabo\\desktop. ImRabo will only access folders you explicitly authorize.</p></div>
+              <div><p className="text-sm font-medium">Authorized project folders</p><p className="mt-1 text-xs text-muted-foreground">Add a folder such as P:\project\ImRabo\desktop. ImRabo will only access folders you explicitly authorize.</p></div>
               <div className="flex flex-col gap-2 sm:flex-row"><Input value={folderPath} onChange={(event) => setFolderPath(event.target.value)} placeholder="P:\\project\\ImRabo\\desktop" aria-label="Project folder path" /><Button onClick={() => void authorizeFolder()} disabled={!native || busy || !folderPath.trim()}>Authorize folder</Button></div>
               {authorizedRoots.map((root) => <div key={root} className="flex min-w-0 items-center gap-2 text-xs"><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 break-all">{root}</span><Button size="sm" variant="ghost" onClick={() => void revokeFolder(root)} disabled={busy}>Revoke</Button></div>)}
               {!authorizedRoots.length && <p className="text-xs text-muted-foreground">No external folders authorized.</p>}
