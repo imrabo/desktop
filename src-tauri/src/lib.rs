@@ -16,6 +16,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             filesystem::initialize_workspace,
+            filesystem::authorize_workspace_root,
+            filesystem::list_authorized_workspace_roots,
+            filesystem::revoke_workspace_root,
             filesystem::read_workspace_file,
             filesystem::write_workspace_file,
             filesystem::delete_workspace_file,
