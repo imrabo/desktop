@@ -294,3 +294,38 @@ describe("built-in tool catalog", () => {
     await expect(executeBuiltinTool("file_metadata", {})).rejects.toThrow(/path is required/);
   });
 });
+
+
+describe("tool runner diagnostics", () => {
+  it("runs the reported calculator expression through the same model-call dispatcher", async () => {
+    await setBuiltinToolEnabled("calculator", true);
+    const result = await executeEnabledToolCall("calculator", JSON.stringify({ expression: "(25*4)/2 + 10^2 - (3+7)" }));
+    expect(JSON.parse(result)).toEqual({ result: 140 });
+  });
+
+  it("formats JSON through the enabled tool-call dispatcher", async () => {
+    await setBuiltinToolEnabled("format_json", true);
+    const result = await executeEnabledToolCall("format_json", JSON.stringify({ json: '{"ok":true,"nested":{"n":1}}' }));
+    expect(JSON.parse(result)).toEqual({ json: '{\n  "ok": true,\n  "nested": {\n    "n": 1\n  }\n}' });
+  });
+
+  it("returns exact text statistics and keeps empty input well-defined", async () => {
+    await setBuiltinToolEnabled("text_statistics", true);
+    const result = JSON.parse(await executeEnabledToolCall("text_statistics", JSON.stringify({ text: "one two\\nthree" })));
+    expect(result).toEqual({ characters: 13, words: 3, lines: 2 });
+    const empty = JSON.parse(await executeEnabledToolCall("text_statistics", JSON.stringify({ text: "" })));
+    expect(empty).toEqual({ characters: 0, words: 0, lines: 0 });
+  });
+
+  it("rejects non-object JSON arguments with a clear contract error", async () => {
+    await setBuiltinToolEnabled("calculator", true);
+    await expect(executeEnabledToolCall("calculator", "[]")).rejects.toThrow();
+    await expect(executeEnabledToolCall("calculator", "null")).rejects.toThrow();
+  });
+
+  it("does not report disabled tools as active or execute them", async () => {
+    await setBuiltinToolEnabled("calculator", false);
+    expect((await listBuiltinTools()).find((tool) => tool.id === "calculator")?.enabled).toBe(false);
+    await expect(executeBuiltinTool("calculator", { expression: "1+1" })).rejects.toThrow(/disabled or unavailable/);
+  });
+});
