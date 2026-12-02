@@ -2,7 +2,7 @@ name: Desktop CI
 
 on:
   push:
-    branches: [main, develop, "feat/**"]
+    branches: [main, develop, refactor, "feat/**"]
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
