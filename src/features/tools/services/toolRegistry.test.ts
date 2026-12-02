@@ -190,8 +190,7 @@ beforeEach(() => {
   });
   vi.stubGlobal("window", { open: vi.fn(() => ({})) });
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{\"ok\":true}", { status: 200, headers: { "content-type": "application/json" } })));
-  vi.stubGlobal("btoa", (value: string) => Buffer.from(value, "binary").toString("base64"));
-  vi.stubGlobal("atob", (value: string) => Buffer.from(value, "base64").toString("binary"));
+  // Node's test runtime provides standards-compatible global btoa/atob.
   vi.stubGlobal("crypto", globalThis.crypto);
 });
 
