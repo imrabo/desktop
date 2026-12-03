@@ -94,7 +94,7 @@ export async function saveAgent(input: Omit<Agent, "id"> & { id?: string }): Pro
         (agent as Agent).id = String(created.id);
       }
     } catch (error) {
-      throw new Error(error instanceof Error ? `Unable to save agent to your ImRabo account: ${error.message}` : "Unable to save agent to your ImRabo account.");
+      throw new Error(error instanceof Error ? `Unable to save agent to your ImRabo account: ${error.message}` : "Unable to save agent to your ImRabo account.", { cause: error });
     }
   }
   const index = agents.findIndex((item) => item.id === agent.id);
