@@ -11,7 +11,8 @@ export default function AuthPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isLoading, login, register, verifyEmail, resendVerification, forgotPassword, resetPassword } = useAuth();
-  const [mode, setMode] = useState<Mode>("login");
+  const routeMode: Mode = location.pathname === "/register" ? "register" : location.pathname === "/verify-email" ? "verify" : location.pathname === "/forgot-password" ? "forgot" : location.pathname === "/reset-password" ? "reset" : "login";
+  const [mode, setMode] = useState<Mode>(routeMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState(params.get("email") ?? "");
   const [password, setPassword] = useState("");
@@ -52,8 +53,8 @@ export default function AuthPage() {
       <Button className="w-full" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : mode === "register" ? "Create account" : mode === "verify" ? "Verify email" : mode === "forgot" ? "Send reset code" : "Update password"}</Button>
     </form>
     <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm">
-      {mode !== "login" && <button type="button" className="text-primary hover:underline" onClick={() => { setError(""); setNotice(""); setMode("login"); }}>Sign in</button>}
-      {mode === "login" && <><button type="button" className="text-primary hover:underline" onClick={() => setMode("register")}>Create account</button><button type="button" className="text-primary hover:underline" onClick={() => setMode("forgot")}>Forgot password?</button></>}
+      {mode !== "login" && <button type="button" className="text-primary hover:underline" onClick={() => { setError(""); setNotice(""); setMode("login"); navigate("/login", { replace: true }); }}>Sign in</button>}
+      {mode === "login" && <><button type="button" className="text-primary hover:underline" onClick={() => { setMode("register"); navigate("/register"); }}>Create account</button><button type="button" className="text-primary hover:underline" onClick={() => { setMode("forgot"); navigate("/forgot-password"); }}>Forgot password?</button></>}
       {mode === "verify" && <button type="button" className="text-primary hover:underline" onClick={async () => { setError(""); try { await resendVerification(email); setNotice("A new verification code has been requested."); } catch (e) { setError(e instanceof Error ? e.message : "Unable to resend code."); } }}>Resend code</button>}
     </div>
   </section></main>;
