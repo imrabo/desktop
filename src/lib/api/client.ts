@@ -1,770 +1,111 @@
-/**
- * HTTP Client & Response Utilities
- *
- * Standardized Axios API communication.
- *
- * Authentication:
- * - Access token is kept in memory.
- * - Refresh token is stored by the backend as an HttpOnly cookie.
- * - Axios sends cookies with `withCredentials: true`.
- * - Access token is attached as `Authorization: Bearer <token>`.
- */
-
-import type { ApiResponse } from '@/types/api-response.types';
 import axios, {
   AxiosError,
   type AxiosInstance,
   type AxiosRequestConfig,
-  type AxiosResponse,
   type InternalAxiosRequestConfig,
-} from 'axios';
-
-
-// ============================================================
-// API TYPES
-// ============================================================
-
-/**
- * Standard API error details.
- */
-export interface ApiErrorDetails {
-  [key: string]: unknown;
-}
-
-
-
-/**
- * Standard API pagination.
- */
-export interface Pagination {
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
-}
-
-
-// ============================================================
-// API ERROR
-// ============================================================
+} from "axios";
 
 export class ApiError extends Error {
-  public readonly statusCode: number;
-  public readonly code: string;
-  public readonly details?: ApiErrorDetails;
-
-  constructor(
-    message: string,
-    statusCode: number = 500,
-    code: string = 'API_ERROR',
-    details?: ApiErrorDetails,
-  ) {
+  constructor(message: string, public readonly statusCode = 500, public readonly code = "API_ERROR", public readonly details?: unknown) {
     super(message);
-
-    this.name = 'ApiError';
-    this.statusCode = statusCode;
-    this.code = code;
-    this.details = details;
-
-    Object.setPrototypeOf(
-      this,
-      ApiError.prototype,
-    );
+    this.name = "ApiError";
   }
 }
 
-
-// ============================================================
-// ACCESS TOKEN MANAGEMENT
-// ============================================================
-
-/**
- * Access token is intentionally kept in memory.
- *
- * Do NOT store it in localStorage/sessionStorage if your
- * authentication architecture requires memory-only JWT storage.
- */
+const configuredBaseUrl = import.meta.env.VITE_PUBLIC_API_URL?.trim();
+const API_BASE_URL = configuredBaseUrl ? configuredBaseUrl.replace(/\/+$/, "") : undefined;
+if (!API_BASE_URL) console.warn("VITE_PUBLIC_API_URL is not configured. Cloud account features will be unavailable.");
 
 let accessToken: string | null = null;
-
-
-/**
- * Set access token.
- */
-export const setAccessToken = (
-  token: string | null,
-): void => {
-  accessToken = token;
-};
-
-
-/**
- * Get access token.
- */
-export const getAccessToken = (): string | null => {
-  return accessToken;
-};
-
-
-/**
- * Clear access token.
- */
-export const clearAccessToken = (): void => {
-  accessToken = null;
-};
-
-
-// ============================================================
-// AXIOS CONFIGURATION
-// ============================================================
-
-const API_BASE_URL =
-  import.meta.env.VITE_PUBLIC_API_URL;
-
-
-/**
- * Axios instance.
- */
-const axiosClient: AxiosInstance = axios.create({
-  baseURL: API_BASE_URL,
-
-  timeout: 30_000,
-
-  /**
-   * Required for HttpOnly refresh-token cookies.
-   */
-  withCredentials: true,
-
-  headers: {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  },
-});
-
-
-// ============================================================
-// REQUEST INTERCEPTOR
-// ============================================================
-
-axiosClient.interceptors.request.use(
-  (
-    config: InternalAxiosRequestConfig,
-  ) => {
-
-    const token = getAccessToken();
-
-    /**
-     * Add access JWT to protected requests.
-     */
-    if (token) {
-      config.headers.Authorization =
-        `Bearer ${token}`;
-    }
-
-    return config;
-  },
-
-  (error) => {
-    return Promise.reject(error);
-  },
-);
-
-
-// ============================================================
-// REFRESH STATE
-// ============================================================
-
-let isRefreshing = false;
-
 let refreshPromise: Promise<string | null> | null = null;
 
+export const setAccessToken = (token: string | null) => { accessToken = token; };
+export const getAccessToken = () => accessToken;
+export const clearAccessToken = () => { accessToken = null; };
 
-// ============================================================
-// REFRESH ACCESS TOKEN
-// ============================================================
+const axiosClient: AxiosInstance = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 30_000,
+  withCredentials: true,
+  headers: { "Content-Type": "application/json", Accept: "application/json" },
+});
 
-const refreshAccessToken =
-  async (): Promise<string | null> => {
+axiosClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+  return config;
+});
 
-    /**
-     * Prevent multiple simultaneous refresh calls.
-     *
-     * If five API requests receive 401 at the same time,
-     * only one /refresh request is sent.
-     */
-
-    if (isRefreshing && refreshPromise) {
-      return refreshPromise;
+async function refreshAccessToken(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise;
+  if (!API_BASE_URL) return null;
+  refreshPromise = (async () => {
+    try {
+      const response = await axios.post(`${API_BASE_URL}/api/v1/auth-user/refresh`, {}, { withCredentials: true, timeout: 30_000 });
+      const token = response.data?.access_token ?? response.data?.data?.access_token;
+      if (typeof token !== "string" || !token) return null;
+      setAccessToken(token);
+      return token;
+    } catch {
+      clearAccessToken();
+      return null;
+    } finally {
+      refreshPromise = null;
     }
-
-    isRefreshing = true;
-
-    refreshPromise = (async () => {
-      try {
-        const response =
-          await axiosClient.post<
-            ApiResponse<{
-              access_token: string;
-              token_type: string;
-            }>
-          >(
-            '/auth-user/refresh',
-            {},
-          );
-
-        const token =
-          response.data?.data?.access_token;
-
-        if (!token) {
-          clearAccessToken();
-
-          return null;
-        }
-
-        setAccessToken(token);
-
-        return token;
-
-      } catch {
-        clearAccessToken();
-
-        return null;
-
-      } finally {
-        isRefreshing = false;
-        refreshPromise = null;
-      }
-    })();
-
-    return refreshPromise;
-  };
-
-
-// ============================================================
-// RESPONSE INTERCEPTOR
-// ============================================================
+  })();
+  return refreshPromise;
+}
 
 axiosClient.interceptors.response.use(
-
-  /**
-   * Successful response.
-   */
-  (
-    response: AxiosResponse,
-  ) => {
-
-    const body =
-      response.data as
-      | ApiResponse
-      | unknown;
-
-    /**
-     * If backend returned our standard envelope,
-     * validate the `success` field.
-     */
-    if (
-      body &&
-      typeof body === 'object' &&
-      'success' in body
-    ) {
-
-      const apiResponse =
-        body as ApiResponse;
-
-      if (!apiResponse.success) {
-        throw new ApiError(
-          apiResponse.message
-        );
+  (response) => response,
+  async (error: AxiosError) => {
+    const original = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
+    if (error.response?.status === 401 && original && !original._retry &&
+      !original.url?.includes("/auth-user/login") &&
+      !original.url?.includes("/auth-user/refresh") &&
+      !original.url?.includes("/auth-user/register")) {
+      original._retry = true;
+      const token = await refreshAccessToken();
+      if (token) {
+        original.headers.Authorization = `Bearer ${token}`;
+        return axiosClient(original);
       }
-    }
-
-    return response;
-  },
-
-
-  /**
-   * Failed response.
-   */
-  async (
-    error: AxiosError,
-  ) => {
-
-    const originalRequest =
-      error.config as
-      | (InternalAxiosRequestConfig & {
-        _retry?: boolean;
-      })
-      | undefined;
-
-
-    // ----------------------------------------------------
-    // No response from server
-    // ----------------------------------------------------
-
-    if (!error.response) {
-      return Promise.reject(
-        new ApiError(
-          error.message ||
-          'Unable to connect to the server.',
-          0,
-          'NETWORK_ERROR',
-        ),
-      );
-    }
-
-
-    const status =
-      error.response.status;
-
-
-    const responseData =
-      error.response.data as
-      | ApiResponse
-      | undefined;
-
-
-    // ----------------------------------------------------
-    // 401 Unauthorized
-    // ----------------------------------------------------
-
-    if (
-      status === 401 &&
-      originalRequest &&
-      !originalRequest._retry &&
-      !originalRequest.url?.includes(
-        '/auth-user/refresh',
-      ) &&
-      !originalRequest.url?.includes(
-        '/auth-user/login',
-      )
-    ) {
-
-      originalRequest._retry = true;
-
-
-      const newToken =
-        await refreshAccessToken();
-
-
-      if (newToken) {
-
-        originalRequest.headers =
-          originalRequest.headers || {};
-
-        originalRequest.headers.Authorization =
-          `Bearer ${newToken}`;
-
-        return axiosClient(
-          originalRequest,
-        );
-      }
-
-
-      /**
-       * Refresh failed.
-       *
-       * Clear in-memory token.
-       *
-       * Do not redirect here because the API client
-       * should not own application routing.
-       */
-
       clearAccessToken();
-
-      return Promise.reject(
-        new ApiError(
-          responseData?.message ||
-          'Authentication required.',
-          401,
-          responseData?.code ||
-          'UNAUTHORIZED',
-          responseData?.meta || {},
-        ),
-      );
     }
-
-
-    // ----------------------------------------------------
-    // API error response
-    // ----------------------------------------------------
-
-    const message =
-      responseData?.message ||
-      `HTTP ${status}`;
-
-
-    const code =
-      responseData?.code ||
-      'HTTP_ERROR';
-
-
-    const details =
-      responseData?.meta || {};
-
-
-    return Promise.reject(
-      new ApiError(
-        message,
-        status,
-        code,
-        details,
-      ),
-    );
+    const body = error.response?.data as Record<string, unknown> | undefined;
+    const detail = body?.detail;
+    const message = (typeof body?.message === "string" && body.message) ||
+      (typeof detail === "string" && detail) || error.message || "The request could not be completed.";
+    return Promise.reject(new ApiError(message, error.response?.status ?? 0, String(body?.code ?? "HTTP_ERROR"), detail ?? body?.errors));
   },
 );
 
-
-// ============================================================
-// API CLIENT
-// ============================================================
+function unwrap<T>(body: unknown): T {
+  if (body && typeof body === "object" && "success" in body) {
+    const envelope = body as { success?: boolean; data?: T | null; message?: string };
+    if (envelope.success === false) throw new ApiError(envelope.message || "The API request failed.");
+    return envelope.data as T;
+  }
+  return body as T;
+}
 
 export class ApiClient {
-
-  private readonly client: AxiosInstance;
-
-
-  constructor(
-    client: AxiosInstance = axiosClient,
-  ) {
-    this.client = client;
+  constructor(private readonly client: AxiosInstance = axiosClient) {}
+  private ensureConfigured() {
+    if (!API_BASE_URL) throw new ApiError("Cloud API is not configured. Set VITE_PUBLIC_API_URL in the build environment.", 0, "API_NOT_CONFIGURED");
   }
-
-
-  // ========================================================
-  // GET
-  // ========================================================
-
-  async get<T>(
-    endpoint: string,
-    config?: AxiosRequestConfig,
-  ): Promise<ApiResponse<T>> {
-
-    const response =
-      await this.client.get<
-        ApiResponse<T>
-      >(
-        endpoint,
-        config,
-      );
-
-    return response.data;
+  async get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    this.ensureConfigured(); return unwrap<T>((await this.client.get(url, config)).data);
   }
-
-
-  // ========================================================
-  // POST
-  // ========================================================
-
-  async post<T>(
-    endpoint: string,
-    data?: unknown,
-    config?: AxiosRequestConfig,
-  ): Promise<ApiResponse<T>> {
-
-    const response =
-      await this.client.post<
-        ApiResponse<T>
-      >(
-        endpoint,
-        data,
-        config,
-      );
-
-    return response.data;
+  async post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
+    this.ensureConfigured(); return unwrap<T>((await this.client.post(url, data, config)).data);
   }
-
-
-  // ========================================================
-  // PATCH
-  // ========================================================
-
-  async patch<T>(
-    endpoint: string,
-    data?: unknown,
-    config?: AxiosRequestConfig,
-  ): Promise<ApiResponse<T>> {
-
-    const response =
-      await this.client.patch<
-        ApiResponse<T>
-      >(
-        endpoint,
-        data,
-        config,
-      );
-
-    return response.data;
+  async patch<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
+    this.ensureConfigured(); return unwrap<T>((await this.client.patch(url, data, config)).data);
   }
-
-
-  // ========================================================
-  // PUT
-  // ========================================================
-
-  async put<T>(
-    endpoint: string,
-    data?: unknown,
-    config?: AxiosRequestConfig,
-  ): Promise<ApiResponse<T>> {
-
-    const response =
-      await this.client.put<
-        ApiResponse<T>
-      >(
-        endpoint,
-        data,
-        config,
-      );
-
-    return response.data;
-  }
-
-
-  // ========================================================
-  // DELETE
-  // ========================================================
-
-  async delete<T>(
-    endpoint: string,
-    config?: AxiosRequestConfig,
-  ): Promise<ApiResponse<T>> {
-
-    const response =
-      await this.client.delete<
-        ApiResponse<T>
-      >(
-        endpoint,
-        config,
-      );
-
-    return response.data;
-  }
-
-
-  // ========================================================
-  // GET WITH QUERY
-  // ========================================================
-
-  async getWithQuery<T>(
-    endpoint: string,
-    params?: Record<
-      string,
-      string | number | boolean | Date | null | undefined
-    >,
-    config?: AxiosRequestConfig,
-  ): Promise<ApiResponse<T>> {
-
-    const searchParams =
-      new URLSearchParams();
-
-
-    if (params) {
-
-      Object.entries(params).forEach(
-        ([key, value]) => {
-
-          if (
-            value !== null &&
-            value !== undefined
-          ) {
-            searchParams.set(
-              key,
-              String(value),
-            );
-          }
-        },
-      );
-    }
-
-
-    const queryString =
-      searchParams.toString();
-
-
-    const url =
-      queryString
-        ? `${endpoint}?${queryString}`
-        : endpoint;
-
-
-    return this.get<T>(
-      url,
-      config,
-    );
+  async delete<T = void>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    this.ensureConfigured(); return unwrap<T>((await this.client.delete(url, config)).data);
   }
 }
 
-
-// ============================================================
-// RESPONSE BUILDER
-// ============================================================
-
-export class ResponseBuilder {
-
-  /**
-   * Build successful API response.
-   */
-  static success<T>(
-    data: T,
-    meta?: ApiResponse<T>['meta'],
-  ): ApiResponse<T> {
-
-    return {
-      success: true,
-      data,
-      meta: {
-        timestamp: new Date().toISOString(),
-
-        version: 'v1',
-
-        ...meta,
-      },
-
-      code: '',
-      message: '',
-
-    };
-  }
-
-
-  /**
-   * Build error API response.
-   */
-  static error(
-    message: string,
-    code: string = 'ERROR',
-    details?: ApiErrorDetails,
-  ): ApiResponse<null> {
-
-    return {
-      success: false,
-
-      data: null,
-
-      errors: [
-        {
-          code,
-          message,
-          ...details,
-        }
-      ],
-
-      meta: {
-        timestamp: new Date().toISOString(),
-
-        version: 'v1',
-      },
-
-      code: '',
-      message: '',
-
-    };
-  }
-
-
-  /**
-   * Build paginated API response.
-   */
-  static paginated<T>(
-    items: T[],
-    total: number,
-    page: number,
-    pageSize: number,
-  ): ApiResponse<T[]> {
-
-    const totalPages =
-      Math.ceil(
-        total / pageSize,
-      );
-
-    return {
-      success: true,
-
-      data: items,
-
-      meta: {
-        timestamp: new Date().toISOString(),
-
-        version: 'v1',
-
-        pagination: {
-          total,
-          page,
-          pageSize,
-          totalPages,
-        },
-      },
-
-      code: '',
-      message: '',
-
-    };
-  }
-}
-
-
-// ============================================================
-// VALIDATION ERROR BUILDER
-// ============================================================
-
-export class ValidationErrorBuilder {
-
-  private errors: Record<
-    string,
-    string[]
-  > = {};
-
-
-  addError(
-    field: string,
-    message: string,
-  ): this {
-
-    if (!this.errors[field]) {
-      this.errors[field] = [];
-    }
-
-    this.errors[field].push(
-      message,
-    );
-
-    return this;
-  }
-
-
-  hasErrors(): boolean {
-    return (
-      Object.keys(
-        this.errors,
-      ).length > 0
-    );
-  }
-
-
-  build(): ApiResponse<null> {
-
-    return ResponseBuilder.error(
-      'Validation failed',
-      'VALIDATION_ERROR',
-      this.errors,
-    );
-  }
-}
-
-
-// ============================================================
-// SINGLE API CLIENT INSTANCE
-// ============================================================
-
-export const apiClient =
-  new ApiClient();
-
-
-// ============================================================
-// EXPORT AXIOS INSTANCE
-// ============================================================
-
-export {
-  axiosClient,
-};
-
+export const apiClient = new ApiClient();
+export { axiosClient };
