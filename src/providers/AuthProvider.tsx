@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, type ReactN
 import { authService, type ApiUser } from "@/features/auth/services/authService";
 import { clearAccessToken } from "@/lib/api/client";
 import { useAuthStore } from "@/lib/store/authStore";
+import { initializeCloudIdentity, clearCloudIdentity } from "@/features/auth/services/cloudIdentity";
+import { registerCurrentDevice, revokeCurrentDevice } from "@/features/devices/services/deviceRegistration";
 
 interface AuthContextValue {
   user: ApiUser | null;
@@ -30,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      try { await authService.refresh(); const current = await authService.currentUser(); if (mounted) setUser(current); }
+      try { await authService.refresh(); const current = await authService.currentUser(); if (mounted) { setUser(current); void initializeCloudIdentity(current).catch(error => console.warn("Cloud workspace initialization failed.", error)); void registerCurrentDevice().catch(error => console.warn("Device registration failed.", error)); } }
       catch { clearAccessToken(); if (mounted) setUser(null); }
       finally { if (mounted) { setLoading(false); setInitialized(true); } }
     })();
@@ -39,14 +41,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     setLoading(true);
-    try { await authService.login({ email, password }); const current = await authService.currentUser(); setUser(current); return current; }
+    try { await authService.login({ email, password }); const current = await authService.currentUser(); setUser(current); await initializeCloudIdentity(current); await registerCurrentDevice(); return current; }
     finally { setLoading(false); }
   }, [setLoading, setUser]);
   const register = useCallback(async (input: { name: string; email: string; password: string; phone_number?: string }) => { await authService.register(input); }, []);
   const verifyEmail = useCallback(async (email: string, otp: string) => { await authService.verifyEmail(email, otp); }, []);
   const resendVerification = useCallback(async (email: string) => { await authService.resendVerification(email); }, []);
-  const logout = useCallback(async () => { setLoading(true); try { await authService.logout(); } finally { setUser(null); setLoading(false); } }, [setLoading, setUser]);
-  const logoutAll = useCallback(async () => { setLoading(true); try { await authService.logoutAll(); } finally { setUser(null); setLoading(false); } }, [setLoading, setUser]);
+  const logout = useCallback(async () => { setLoading(true); try { await authService.logout(); } finally { clearCloudIdentity(); void revokeCurrentDevice().catch(() => undefined); setUser(null); setLoading(false); } }, [setLoading, setUser]);
+  const logoutAll = useCallback(async () => { setLoading(true); try { await authService.logoutAll(); } finally { clearCloudIdentity(); void revokeCurrentDevice().catch(() => undefined); setUser(null); setLoading(false); } }, [setLoading, setUser]);
   const forgotPassword = useCallback(async (email: string) => { await authService.forgotPassword(email); }, []);
   const resetPassword = useCallback(async (email: string, otp: string, password: string) => { await authService.resetPassword(email, otp, password); }, []);
   const value = useMemo<AuthContextValue>(() => ({
