@@ -9,7 +9,7 @@ export const connectorService = {
    * Fetch all connectors
    */
   async fetchConnectors(filters?: Record<string, string | number | boolean | Date>) {
-    return apiClient.getWithQuery<Connector[]>('/connectors', filters);
+    return apiClient.get<Connector[]>('/connectors', { params: filters });
   },
 
   /**
@@ -88,20 +88,14 @@ export const connectorService = {
    * Popular connectors
    */
   async getPopularConnectors(limit = 10) {
-    return apiClient.getWithQuery<Connector[]>(
-      '/connectors/popular',
-      { limit }
-    );
+    return apiClient.get<Connector[]>('/connectors/popular', { params: { limit } });
   },
 
   /**
    * Recent connectors
    */
   async getRecentConnectors(limit = 10) {
-    return apiClient.getWithQuery<Connector[]>(
-      '/connectors/recent',
-      { limit }
-    );
+    return apiClient.get<Connector[]>('/connectors/recent', { params: { limit } });
   },
 
   /**
