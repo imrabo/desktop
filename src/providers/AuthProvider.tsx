@@ -30,16 +30,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      try {
-        await authService.refresh();
-        const current = await authService.currentUser();
-        if (mounted) setUser(current);
-      } catch {
-        clearAccessToken();
-        if (mounted) setUser(null);
-      } finally {
-        if (mounted) { setLoading(false); setInitialized(true); }
-      }
+      try { await authService.refresh(); const current = await authService.currentUser(); if (mounted) setUser(current); }
+      catch { clearAccessToken(); if (mounted) setUser(null); }
+      finally { if (mounted) { setLoading(false); setInitialized(true); } }
     })();
     return () => { mounted = false; };
   }, [setInitialized, setLoading, setUser]);
@@ -52,14 +45,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(async (input: { name: string; email: string; password: string; phone_number?: string }) => { await authService.register(input); }, []);
   const verifyEmail = useCallback(async (email: string, otp: string) => { await authService.verifyEmail(email, otp); }, []);
   const resendVerification = useCallback(async (email: string) => { await authService.resendVerification(email); }, []);
-  const logout = useCallback(async () => {
-    setLoading(true);
-    try { await authService.logout(); } finally { setUser(null); setLoading(false); }
-  }, [setLoading, setUser]);
-  const logoutAll = useCallback(async () => {
-    setLoading(true);
-    try { await authService.logoutAll(); } finally { setUser(null); setLoading(false); }
-  }, [setLoading, setUser]);
+  const logout = useCallback(async () => { setLoading(true); try { await authService.logout(); } finally { setUser(null); setLoading(false); } }, [setLoading, setUser]);
+  const logoutAll = useCallback(async () => { setLoading(true); try { await authService.logoutAll(); } finally { setUser(null); setLoading(false); } }, [setLoading, setUser]);
   const forgotPassword = useCallback(async (email: string) => { await authService.forgotPassword(email); }, []);
   const resetPassword = useCallback(async (email: string, otp: string, password: string) => { await authService.resetPassword(email, otp, password); }, []);
   const value = useMemo<AuthContextValue>(() => ({
