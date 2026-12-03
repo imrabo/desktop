@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Moon, Search, Sun, User } from "lucide-react"
+import { LogOut, Moon, Search, Sun, User } from "lucide-react"
 import { Outlet, useLocation, useNavigate } from "react-router-dom"
 
 import { AppSidebar } from "@/components/app-sidebar"
@@ -28,6 +28,7 @@ import {
 
 import { useTheme } from "@/components/theme-provider"
 import { useConversationState } from "@/features/chat/hooks/useConversationState"
+import { useAuth } from "@/providers/AuthProvider"
 
 const navigation = [
   { title: "New Chat", path: "/chat" },
@@ -73,6 +74,7 @@ export default function AppLayout() {
   const [search, setSearch] = React.useState("")
 
   const { theme, setTheme } = useTheme()
+  const { user, logout } = useAuth()
 
   const { conversations, projects, createChat, ready } = useConversationState()
 
@@ -189,15 +191,12 @@ export default function AppLayout() {
               )}
             </Button>
 
-            {/* Settings */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9 rounded-lg"
-              onClick={() => navigate("/settings")}
-              aria-label="Settings"
-            >
+            <div className="hidden max-w-44 truncate text-xs text-muted-foreground sm:block" title={user?.email}>{user?.name || user?.email}</div>
+            <Button variant="ghost" size="icon" className="size-9 rounded-lg" onClick={() => navigate("/settings")} aria-label="Settings">
               <User className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" className="size-9 rounded-lg" onClick={() => void logout()} aria-label="Sign out" title="Sign out">
+              <LogOut className="size-4" />
             </Button>
           </div>
         </header>
