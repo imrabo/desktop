@@ -76,17 +76,18 @@ async function syncConversationToCloud(conversation: ChatConversation): Promise<
   ));
 
   for (const message of conversation.messages) {
-    if (message.role === "system" || message.role === "tool") continue;
-    const key = fingerprint(message.role, message.content, message.createdAt);
+    if (message.role === "system") continue;
+    const role = message.role === "tool" ? "assistant" : message.role;
+    const key = fingerprint(role, message.content, message.createdAt);
     if (known.has(key)) continue;
     await remoteMessageApi.create({
       conversation_id: remoteId,
       workspace_id: wid,
-      role: message.role,
+      role,
       content: message.content,
       status: "completed",
       token_usage: { ...(message.metrics ?? {}) },
-      metadata: { local_id: message.id, created_at: message.createdAt },
+      metadata: { local_id: message.id, created_at: message.createdAt, original_role: message.role },
     });
     known.add(key);
   }
