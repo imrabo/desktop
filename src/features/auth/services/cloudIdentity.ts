@@ -18,7 +18,7 @@ export async function initializeCloudIdentity(user: ApiUser) {
       .toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "personal";
     const created = await workspaceApi.createTeam({
       name: "Personal workspace",
-      slug: `${slugBase}-${user.id}`,
+      slug: `${slugBase}-${user.id}-${Math.floor(Date.now() / 1000)}`,
       description: "Personal ImRabo workspace",
     });
     workspaceId = Number(created.id);
