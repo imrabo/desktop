@@ -70,7 +70,7 @@ export const useUpdateMessageMutation = () => {
       });
 
       queryClient.invalidateQueries({
-        queryKey: ['message-details', updated.data?.id],
+        queryKey: ['message-details', updated.id],
       });
 
       toast.success('Message updated successfully');
