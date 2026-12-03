@@ -77,7 +77,7 @@ async function syncConversationToCloud(conversation: ChatConversation): Promise<
 
   for (const message of conversation.messages) {
     if (message.role === "system") continue;
-    const role = message.role === "tool" ? "assistant" : message.role;
+    const role = message.role;
     const key = fingerprint(role, message.content, message.createdAt);
     if (known.has(key)) continue;
     await remoteMessageApi.create({
