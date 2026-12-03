@@ -63,7 +63,9 @@ export async function listAgents(): Promise<Agent[]> {
     const merged = remote.map((item) => {
       const remoteAgent = fromRemote(item);
       const localAgent = local.find((agent) => agent.id === remoteAgent.id);
-      return localAgent ? { ...remoteAgent, ...localAgent, id: remoteAgent.id } : remoteAgent;
+      return localAgent
+        ? { ...remoteAgent, ...localAgent, id: remoteAgent.id }
+        : remoteAgent;
     });
     const remoteIds = new Set(merged.map((agent) => agent.id));
     const localOnly = local.filter((agent) => !remoteIds.has(agent.id) && !/^\d+$/.test(agent.id));
