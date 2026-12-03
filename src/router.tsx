@@ -16,41 +16,48 @@ import SettingsPage from "./features/settings/pages/SettingsPage";
 import ProjectsPage from "./features/projects/pages/ProjectsPage";
 import ToolsPage from "./features/tools/pages/ToolsPage";
 import ToolDetailPage from "./features/tools/pages/ToolDetailPage";
-import { HelpScreen } from "./pages/HelpScreen";
+import AuthPage from "./features/auth/pages/AuthPage";
+import { RequireAuth } from "./providers/RequireAuth";
+import { useAuth } from "./providers/AuthProvider";
 
 function RootPage() {
-  return <Navigate to="/chat" replace />;
+  const { isAuthenticated, isLoading, isInitialized } = useAuth();
+  if (isLoading || !isInitialized) return <main className="flex min-h-svh items-center justify-center"><p className="text-sm text-muted-foreground">Loading ImRabo…</p></main>;
+  return <Navigate to={isAuthenticated ? "/chat" : "/login"} replace />;
 }
-function ApplicationLayout() {
-  return <AppLayout />;
-}
-
 export const router = createBrowserRouter([
   { path: "/", element: <RootPage /> },
+  { path: "/login", element: <AuthPage /> },
+  { path: "/register", element: <AuthPage /> },
+  { path: "/verify-email", element: <AuthPage /> },
+  { path: "/forgot-password", element: <AuthPage /> },
+  { path: "/reset-password", element: <AuthPage /> },
   {
-    element: <ApplicationLayout />,
-    children: [
-      { path: "/chat", element: <ChatPage /> },
-      { path: "/chat/:conversationId", element: <ChatPage /> },
-      { path: "/agents", element: <AgentsPage /> },
-      { path: "/agents/new", element: <AgentDetailPage /> },
-      { path: "/agents/:agentId", element: <AgentDetailPage /> },
-      { path: "/sub-agents", element: <SubAgentsPage /> },
-      { path: "/sub-agents/:catalogId", element: <SubAgentDetailPage /> },
-      { path: "/models", element: <ModelsPage /> },
-      { path: "/models/new", element: <ModelProfileDetailPage /> },
-      { path: "/models/:modelId", element: <ModelProfileDetailPage /> },
-      { path: "/providers", element: <ProvidersPage /> },
-      { path: "/connectors", element: <ConnectorsPage /> },
-      { path: "/connectors/:connectorId", element: <ConnectorDetailPage /> },
-      { path: "/mcp", element: <McpPage /> },
-      { path: "/memory", element: <MemoryPage /> },
-      { path: "/projects", element: <ProjectsPage /> },
-      { path: "/tools", element: <ToolsPage /> },
-      { path: "/tools/:toolId", element: <ToolDetailPage /> },
-      { path: "/settings", element: <SettingsPage /> },
-      { path: "/help", element: <HelpScreen /> },
-      { path: "*", element: <Navigate to="/chat" replace /> },
-    ],
+    element: <RequireAuth />,
+    children: [{
+      element: <AppLayout />,
+      children: [
+        { path: "/chat", element: <ChatPage /> },
+        { path: "/chat/:conversationId", element: <ChatPage /> },
+        { path: "/agents", element: <AgentsPage /> },
+        { path: "/agents/new", element: <AgentDetailPage /> },
+        { path: "/agents/:agentId", element: <AgentDetailPage /> },
+        { path: "/sub-agents", element: <SubAgentsPage /> },
+        { path: "/sub-agents/:catalogId", element: <SubAgentDetailPage /> },
+        { path: "/models", element: <ModelsPage /> },
+        { path: "/models/new", element: <ModelProfileDetailPage /> },
+        { path: "/models/:modelId", element: <ModelProfileDetailPage /> },
+        { path: "/providers", element: <ProvidersPage /> },
+        { path: "/connectors", element: <ConnectorsPage /> },
+        { path: "/connectors/:connectorId", element: <ConnectorDetailPage /> },
+        { path: "/mcp", element: <McpPage /> },
+        { path: "/memory", element: <MemoryPage /> },
+        { path: "/projects", element: <ProjectsPage /> },
+        { path: "/tools", element: <ToolsPage /> },
+        { path: "/tools/:toolId", element: <ToolDetailPage /> },
+        { path: "/settings", element: <SettingsPage /> },
+      ],
+    }],
   },
+  { path: "*", element: <Navigate to="/" replace /> },
 ]);

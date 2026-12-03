@@ -1,19 +1,19 @@
-// import { create } from 'zustand';
-// import type { UserType } from '@/features/users';
+import { create } from "zustand";
+import type { ApiUser } from "@/features/auth/services/authService";
 
-// export interface AuthStore {
-//   user: UserType | null;
-//   isLoading: boolean;
-
-//   setUser: (user: UserType | null) => void;
-//   setLoading: (loading: boolean) => void;
-// }
-
-// export const useAuthStore = create<AuthStore>((set) => ({
-//   user: null,
-//   isLoading: true,
-
-//   setUser: (user) => set({ user }),
-
-//   setLoading: (loading) => set({ isLoading: loading }),
-// }));
+interface AuthState {
+  user: ApiUser | null;
+  isLoading: boolean;
+  isInitialized: boolean;
+  setUser: (user: ApiUser | null) => void;
+  setLoading: (value: boolean) => void;
+  setInitialized: (value: boolean) => void;
+}
+export const useAuthStore = create<AuthState>((set) => ({
+  user: null,
+  isLoading: true,
+  isInitialized: false,
+  setUser: (user) => set({ user }),
+  setLoading: (isLoading) => set({ isLoading }),
+  setInitialized: (isInitialized) => set({ isInitialized }),
+}));
