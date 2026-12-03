@@ -14,10 +14,12 @@ const DEFAULT_AGENTS: Agent[] = [{
 }];
 
 const cloudWorkspaceId = () => {
+  if (typeof localStorage === "undefined") return null;
   const id = Number(localStorage.getItem("imrabo:workspace-id"));
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 const cloudUserId = () => {
+  if (typeof localStorage === "undefined") return null;
   const id = Number(localStorage.getItem("imrabo:user-id"));
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
