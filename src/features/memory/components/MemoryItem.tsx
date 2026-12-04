@@ -7,10 +7,10 @@ export function MemoryItem({ memory }: { memory: MemoryDocument }) {
       <strong>{memory.path}</strong>
       <strong>{memory.title}</strong>
       <ReactMarkdown>
-       
+
 {memory.content}
       </ReactMarkdown>
     </article>
-  
+
   );
 }

@@ -12,7 +12,17 @@
     "preview": "vite preview",
     "install-types": "pnpm dlx typesync && pnpm install",
     "test": "vitest run --passWithNoTests",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "prepare": "husky",
+    "lint-staged": {
+      "*.{ts,tsx,js,jsx}": [
+        "eslint --fix",
+        "prettier --write"
+    ],
+    "*.{json,jsonc,md,mdx,css,scss,html,yml,yaml,toml}": [
+      "prettier --write"
+    ]
+  }
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -80,6 +90,8 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
     "@rolldown/plugin-babel": "^0.2.3",
     "@tailwindcss/postcss": "^4",
@@ -99,6 +111,8 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.3",
     "globals": "^17.7.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
     "postcss": "^8.5.25",
     "prettier": "^3.9.5",
     "prettier-plugin-tailwindcss": "^0.8.0",

@@ -26,15 +26,3 @@ tauri-plugin-log = "2"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-
-
-
-
-
-
-
-
-
-
-
-
