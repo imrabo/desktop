@@ -102,7 +102,7 @@ export const useCreateConnectorMutation = () => {
       queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES, 'recent'] });
       queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES, 'popular'] });
 
-      toast.success(`Connector "${newConnector.data?.title}" created successfully`);
+      toast.success(`Connector "${newConnector.title}" created successfully`);
     },
 
     onError: (err: any) => {
@@ -140,11 +140,11 @@ export const useUpdateConnectorMutation = () => {
 
     onSuccess: (updatedConnector) => {
       queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES] });
-      queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES, updatedConnector.data?.id] });
+      queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES, updatedConnector.id] });
       queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES, 'recent'] });
       queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES, 'popular'] });
 
-      toast.success(`Connector "${updatedConnector.data?.title}" updated successfully`);
+      toast.success(`Connector "${updatedConnector.title}" updated successfully`);
     },
 
     onError: (err: any) => {
@@ -207,11 +207,11 @@ export const useIncrementDownloadsMutation = () => {
 
     onSuccess: (updatedConnector) => {
       queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES] });
-      queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES, updatedConnector.data?.id] });
+      queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES, updatedConnector.id] });
       queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES, 'stats'] });
       queryClient.invalidateQueries({ queryKey: [COLLECTIONS.RESOURCES, 'popular'] });
 
-      toast.success(`Download count incremented for "${updatedConnector.data?.title}"`);
+      toast.success(`Download count incremented for "${updatedConnector.title}"`);
     },
 
     onError: (err: any) => {
