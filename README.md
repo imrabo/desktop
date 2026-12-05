@@ -1,6 +1,6 @@
 # Imrabo Desktop
 
-Imrabo Desktop is the desktop application for the Imrabo AI workspace, built with React, TypeScript, Vite, and Tauri.
+Imrabo Desktop is the desktop application for the ImRabo AI workspace, built with React, TypeScript, Vite, and Tauri.
 
 ## Screenshots
 
@@ -32,8 +32,7 @@ pnpm dev
 
 For desktop packaging and platform-specific commands, refer to the project scripts in `package.json` and the Tauri configuration under `src-tauri/`.
 
-
-# Environment configuration
+## Environment configuration
 
 The desktop application reads its ImRabo backend URL from `VITE_PUBLIC_API_URL`.
 
@@ -42,7 +41,7 @@ Set this variable in the local build environment or CI environment. Do not hardc
 Example local configuration:
 
 ```dotenv
-VITE_PUBLIC_API_URL=https://your-imrabo-api.example
+VITE_PUBLIC_API_URL=https://your-imrabo-backend.example
 VITE_APP_VERSION=0.1.11
 ```
 
@@ -52,12 +51,16 @@ The desktop application uses customer authentication only. Administrator authent
 
 ## Windows command launcher
 
-The Windows installer adds a lightweight `imrabo.cmd` launcher to the current user's PATH. Open a new Command Prompt after installation and run:
+The Windows installer adds a lightweight `imrabo.cmd` launcher to the current user's PATH. Open a new Command Prompt after installation (or restart an existing terminal) and run:
 
 ```powershell
 imrabo
+imrabo --help
+imrabo --version
 ```
 
-This launches the installed ImRabo Desktop application from any working directory. The launcher is not an agent CLI and does not start a separate runtime. It is removed from PATH when the application is uninstalled.
+- `imrabo` launches the installed desktop application.
+- `imrabo --help` or `imrabo -h` displays launcher usage.
+- `imrabo --version` or `imrabo -v` reads the installed executable's version metadata.
 
-Arguments are forwarded to the desktop executable. Opening the current directory with `imrabo .` is not enabled yet: the application currently uses its managed workspace under app data and does not treat an arbitrary command-line directory as a workspace.
+The launcher is a Windows command shim; it does not start a separate runtime, agent process, or background server. Other arguments are forwarded to the desktop executable, but the application does not currently interpret navigation or workspace arguments. The launcher and its PATH entry are removed when the application is uninstalled.
