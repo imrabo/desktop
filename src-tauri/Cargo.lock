@@ -70,13 +70,14 @@ version = "0.1.12"
 dependencies = [
  "keyring",
  "log",
+ "rand",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-log",
+ "ureq",
 ]
-
 [[package]]
 name = "atk"
 version = "0.18.2"
