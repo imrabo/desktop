@@ -16,7 +16,7 @@ export async function runSubAgents(input: SubAgentRunInput): Promise<AgentRunRes
     if (input.signal?.aborted) throw new DOMException("Sub-agent orchestration cancelled.", "AbortError");
     const task = input.tasks[index];
     input.onTaskStart?.(index, task);
-    const result = await runAgent({ ...task, signal: input.signal });
+    const result = await runAgent({ ...task, signal: input.signal, allowAgentDelegation: false });
     results.push(result);
     input.onTaskComplete?.(index, result);
   }
