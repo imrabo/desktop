@@ -151,15 +151,15 @@ export async function runSupervisorExecution(input: SupervisorRunInput): Promise
     controllers.set(task.id, controller);
     const taskSignal = AbortSignal.any([signal, controller.signal]);
     const dependencies = (task.dependsOn ?? []).map((id) => reports.get(id));
-    const dependencyContext = dependencies.map((item) => `Dependency ${item?.taskId} (${item?.status}): ${item?.summary}`).join("\\n");
+    const dependencyContext = dependencies.map((item) => `Dependency ${item?.taskId} (${item?.status}): ${item?.summary}`).join("\n");
     const taskPrompt = [
       "You are an isolated ImRabo sub-agent. Execute only the assigned task and report concise results to the main agent.",
       "You cannot delegate, create agents, communicate with other sub-agents, or expand your tool permissions.",
       `Task ID: ${task.id}`,
       task.expectedOutput ? `Expected output: ${task.expectedOutput}` : "",
-      dependencyContext ? `Approved dependency reports:\\n${dependencyContext}` : "",
-      `Assigned task:\\n${task.prompt}`,
-    ].filter(Boolean).join("\\n\\n");
+      dependencyContext ? `Approved dependency reports:\n${dependencyContext}` : "",
+      `Assigned task:\n${task.prompt}`,
+    ].filter(Boolean).join("\n\n");
     const attemptsAllowed = Math.min(budget.maxRetries, task.maxRetries ?? budget.maxRetries) + 1;
     try {
       for (let attempt = 1; attempt <= attemptsAllowed; attempt += 1) {
