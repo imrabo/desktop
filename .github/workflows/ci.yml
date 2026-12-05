@@ -65,6 +65,9 @@ jobs:
       - name: Frontend tests
         run: pnpm test
 
+      - name: CLI smoke tests
+        run: pnpm cli --help
+
       - name: Frontend production build
         run: pnpm build
 
