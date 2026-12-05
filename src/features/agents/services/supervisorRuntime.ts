@@ -171,6 +171,7 @@ export async function runSupervisorExecution(input: SupervisorRunInput): Promise
             prompt: taskPrompt,
             signal: taskSignal,
             allowAgentDelegation: false,
+            modelProfileId: mainAgent.modelProfileId,
           });
           const usage = result.message.metrics;
           report.usage = {
