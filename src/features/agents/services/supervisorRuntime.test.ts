@@ -64,11 +64,13 @@ describe("supervisor runtime", () => {
     const result = await runSupervisorExecution({
       mainAgentId: "main",
       tasks: [
-        { id: "a", agentId: "worker", prompt: "fail" },
+        { id: "a", agentId: "worker", prompt: "fail", maxRetries: 0 },
         { id: "b", agentId: "worker", prompt: "blocked", dependsOn: ["a"] },
       ],
-    }).catch((error: Error) => error);
-    expect(result).toBeInstanceOf(Error);
+    });
+    expect(result.execution.status).toBe("failed");
+    expect(result.reports.find((report) => report.taskId === "a")?.status).toBe("failed");
+    expect(result.reports.find((report) => report.taskId === "b")?.status).toBe("blocked");
     expect(mocks.runAgent).toHaveBeenCalledTimes(1);
   });
 });
