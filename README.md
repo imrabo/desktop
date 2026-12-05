@@ -49,3 +49,15 @@ VITE_APP_VERSION=0.1.11
 The value is a public API origin, not a secret. The API base URL is compiled into the frontend at build time by Vite, so configure it separately for development, staging and production builds.
 
 The desktop application uses customer authentication only. Administrator authentication, administrator user-management endpoints and global user listing are intentionally excluded from the customer UI.
+
+## Windows command launcher
+
+The Windows installer adds a lightweight `imrabo.cmd` launcher to the current user's PATH. Open a new Command Prompt after installation and run:
+
+```powershell
+imrabo
+```
+
+This launches the installed ImRabo Desktop application from any working directory. The launcher is not an agent CLI and does not start a separate runtime. It is removed from PATH when the application is uninstalled.
+
+Arguments are forwarded to the desktop executable. Opening the current directory with `imrabo .` is not enabled yet: the application currently uses its managed workspace under app data and does not treat an arbitrary command-line directory as a workspace.
