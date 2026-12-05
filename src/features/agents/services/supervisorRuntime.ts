@@ -132,7 +132,6 @@ export async function runSupervisorExecution(input: SupervisorRunInput): Promise
   const timeout = AbortSignal.timeout(Math.max(1_000, budget.timeoutMs));
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout;
   const controllers = new Map<string, AbortController>();
-  let failure: Error | undefined;
 
   const updateExecution = async () => {
     execution.taskReports = [...reports.values()];
@@ -152,41 +151,56 @@ export async function runSupervisorExecution(input: SupervisorRunInput): Promise
     controllers.set(task.id, controller);
     const taskSignal = AbortSignal.any([signal, controller.signal]);
     const dependencies = (task.dependsOn ?? []).map((id) => reports.get(id));
-    const dependencyContext = dependencies.map((item) => `Dependency ${item?.taskId} (${item?.status}): ${item?.summary}`).join("\n");
+    const dependencyContext = dependencies.map((item) => `Dependency ${item?.taskId} (${item?.status}): ${item?.summary}`).join("\\n");
     const taskPrompt = [
       "You are an isolated ImRabo sub-agent. Execute only the assigned task and report concise results to the main agent.",
       "You cannot delegate, create agents, communicate with other sub-agents, or expand your tool permissions.",
       `Task ID: ${task.id}`,
       task.expectedOutput ? `Expected output: ${task.expectedOutput}` : "",
-      dependencyContext ? `Approved dependency reports:\n${dependencyContext}` : "",
-      `Assigned task:\n${task.prompt}`,
-    ].filter(Boolean).join("\n\n");
+      dependencyContext ? `Approved dependency reports:\\n${dependencyContext}` : "",
+      `Assigned task:\\n${task.prompt}`,
+    ].filter(Boolean).join("\\n\\n");
+    const attemptsAllowed = Math.min(budget.maxRetries, task.maxRetries ?? budget.maxRetries) + 1;
     try {
-      for (let attempt = 0; attempt <= Math.min(budget.maxRetries, task.maxRetries ?? budget.maxRetries); attempt += 1) {
+      for (let attempt = 1; attempt <= attemptsAllowed; attempt += 1) {
         if (taskSignal.aborted) throw taskSignal.reason ?? new DOMException("Execution cancelled.", "AbortError");
-        report.attempts = attempt + 1;
-        const result: AgentRunResult = await runAgent({
-          agentId: task.agentId,
-          prompt: taskPrompt,
-          signal: taskSignal,
-          allowAgentDelegation: false,
-        });
-        const usage = result.message.metrics;
-        report.usage = {
-          promptTokens: Math.max(0, usage?.promptTokens ?? 0),
-          completionTokens: Math.max(0, usage?.completionTokens ?? 0),
-        };
-        execution.usage.promptTokens += report.usage.promptTokens;
-        execution.usage.completionTokens += report.usage.completionTokens;
-        if (execution.usage.promptTokens > budget.maxPromptTokens || execution.usage.completionTokens > budget.maxCompletionTokens) {
-          throw new Error("Parent execution token budget exceeded.");
+        report.attempts = attempt;
+        try {
+          const result: AgentRunResult = await runAgent({
+            agentId: task.agentId,
+            prompt: taskPrompt,
+            signal: taskSignal,
+            allowAgentDelegation: false,
+          });
+          const usage = result.message.metrics;
+          report.usage = {
+            promptTokens: Math.max(0, usage?.promptTokens ?? 0),
+            completionTokens: Math.max(0, usage?.completionTokens ?? 0),
+          };
+          execution.usage.promptTokens += report.usage.promptTokens;
+          execution.usage.completionTokens += report.usage.completionTokens;
+          if (execution.usage.promptTokens > budget.maxPromptTokens || execution.usage.completionTokens > budget.maxCompletionTokens) {
+            throw new Error("Parent execution token budget exceeded.");
+          }
+          report.summary = String(result.message.content ?? "").slice(0, 8_000);
+          report.status = "completed";
+          report.completedAt = new Date().toISOString();
+          emit(input, executionId, "completed", task.id);
+          await updateExecution();
+          return;
+        } catch (error) {
+          if (taskSignal.aborted || error instanceof Error && error.message === "Parent execution token budget exceeded.") throw error;
+          report.error = error instanceof Error ? error.message : "Sub-agent task failed.";
+          if (attempt < attemptsAllowed) {
+            emit(input, executionId, "progress", task.id, `Retrying attempt ${attempt + 1} of ${attemptsAllowed}.`);
+            continue;
+          }
+          report.status = "failed";
+          report.completedAt = new Date().toISOString();
+          emit(input, executionId, "failed", task.id, report.error);
+          await updateExecution();
+          return;
         }
-        report.summary = String(result.message.content ?? "").slice(0, 8_000);
-        report.status = "completed";
-        report.completedAt = new Date().toISOString();
-        emit(input, executionId, "completed", task.id);
-        await updateExecution();
-        return;
       }
     } catch (error) {
       report.error = error instanceof Error ? error.message : "Sub-agent task failed.";
@@ -194,7 +208,7 @@ export async function runSupervisorExecution(input: SupervisorRunInput): Promise
       report.completedAt = new Date().toISOString();
       emit(input, executionId, report.status === "timed_out" ? "timed_out" : report.status === "cancelled" ? "cancelled" : "failed", task.id, report.error);
       await updateExecution();
-      throw error;
+      if (signal.aborted) throw error;
     } finally {
       controllers.delete(task.id);
     }
@@ -221,7 +235,7 @@ export async function runSupervisorExecution(input: SupervisorRunInput): Promise
         const id = ready.shift()!;
         pending.delete(id);
         const task = tasks.get(id)!;
-        const promise = runTask(task).catch((error) => { failure ??= error instanceof Error ? error : new Error("Sub-agent task failed."); });
+        const promise = runTask(task);
         active.set(id, promise);
       }
       if (active.size) {
@@ -231,10 +245,6 @@ export async function runSupervisorExecution(input: SupervisorRunInput): Promise
         throw new Error("Task scheduler stalled: no dependency-ready tasks remain.");
       }
       await updateExecution();
-      if (failure) {
-        for (const controller of controllers.values()) controller.abort();
-        throw failure;
-      }
     }
     const allCompleted = [...reports.values()].every((item) => item.status === "completed");
     const verified = allCompleted && (input.verify ? await input.verify([...reports.values()]) : false);
