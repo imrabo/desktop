@@ -1,4 +1,3 @@
-mod cli_bridge;
 mod filesystem;
 mod secrets;
 
@@ -12,10 +11,6 @@ pub fn run() {
                         .level(log::LevelFilter::Info)
                         .build(),
                 )?;
-            }
-            #[cfg(not(mobile))]
-            if let Err(error) = cli_bridge::start(app.handle()) {
-                log::error!("Unable to start local CLI bridge: {error}");
             }
             Ok(())
         })
