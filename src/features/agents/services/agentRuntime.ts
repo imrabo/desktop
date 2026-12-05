@@ -11,6 +11,7 @@ export interface AgentRunInput {
   signal?: AbortSignal;
   onToken?: (token: string) => void;
   allowAgentDelegation?: boolean;
+  modelProfileId?: string;
 }
 export interface AgentRunResult {
   agentId: string;
@@ -97,7 +98,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
     onToken: input.onToken,
     toolAllowlist,
     allowAgentDelegation: input.allowAgentDelegation ?? allowAgentDelegation,
-    modelProfileId: agent.modelProfileId,
+    modelProfileId: input.modelProfileId ?? agent.modelProfileId,
     useGlobalSystemPrompt: agent.useGlobalSystemPrompt,
     maxToolRounds: agent.maxToolRounds ?? agent.maxIterations ?? 4,
     maxToolCalls: agent.maxToolCalls ?? Math.min((agent.maxIterations ?? 4) * 2, 16),

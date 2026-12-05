@@ -10,3 +10,6 @@ export { runAgent } from "./services/agentRuntime";
 export type { AgentRunInput, AgentRunResult } from "./services/agentRuntime";
 export * from "./types";
 export * from "./schemas";
+
+export { runSupervisorExecution, listSupervisorExecutions } from "./services/supervisorRuntime";
+export type { SupervisorRunInput, SupervisorRunResult, SupervisorTask, SupervisorTaskReport, SupervisorExecution, SupervisorEvent, SupervisorBudget } from "./services/supervisorRuntime";
