@@ -49,3 +49,6 @@ VITE_APP_VERSION=0.1.11
 The value is a public API origin, not a secret. The API base URL is compiled into the frontend at build time by Vite, so configure it separately for development, staging and production builds.
 
 The desktop application uses customer authentication only. Administrator authentication, administrator user-management endpoints and global user listing are intentionally excluded from the customer UI.
+
+
+hello
