@@ -5,6 +5,10 @@ on:
     workflows: ["Desktop CI"]
     types: [completed]
     branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/release-linux.yml"
   workflow_dispatch:
 
 permissions:
@@ -17,14 +21,15 @@ concurrency:
 jobs:
   release:
     name: Build Linux desktop packages
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout main and release tags
+      - name: Checkout source
         uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -138,18 +143,6 @@ jobs:
           fi
           sha256sum "${appimages[@]}" "${debs[@]}" "${rpms[@]}" > SHA256SUMS-linux.txt
 
-      - name: Commit release version metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(release): v${{ steps.version.outputs.version }} [skip ci]"
-            git push origin HEAD:main
-          fi
-
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -157,7 +150,7 @@ jobs:
           target_commitish: main
           name: ImRabo Desktop v${{ steps.version.outputs.version }}
           generate_release_notes: true
-          make_latest: false
+          make_latest: true
           files: |
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/deb/*.deb
