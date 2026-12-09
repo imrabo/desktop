@@ -1,6 +1,6 @@
 # Imrabo Desktop
 
-Imrabo Desktop is the desktop application for the Imrabo AI workspace, built with React, TypeScript, Vite, and Tauri.
+Imrabo Desktop is the desktop application for the ImRabo AI workspace, built with React, TypeScript, Vite, and Tauri.
 
 ## Screenshots
 
@@ -32,8 +32,7 @@ pnpm dev
 
 For desktop packaging and platform-specific commands, refer to the project scripts in `package.json` and the Tauri configuration under `src-tauri/`.
 
-
-# Environment configuration
+## Environment configuration
 
 The desktop application reads its ImRabo backend URL from `VITE_PUBLIC_API_URL`.
 
@@ -42,7 +41,7 @@ Set this variable in the local build environment or CI environment. Do not hardc
 Example local configuration:
 
 ```dotenv
-VITE_PUBLIC_API_URL=https://your-imrabo-api.example
+VITE_PUBLIC_API_URL=https://your-imrabo-backend.example
 VITE_APP_VERSION=0.1.11
 ```
 

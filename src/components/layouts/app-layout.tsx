@@ -28,7 +28,7 @@ import {
 
 import { useTheme } from "@/components/theme-provider"
 import { useConversationState } from "@/features/chat/hooks/useConversationState"
-import { useAuth } from "@/providers/AuthProvider"
+import { useAuth } from "@/features/auth/hooks/AuthProvider"
 
 const navigation = [
   { title: "New Chat", path: "/chat" },

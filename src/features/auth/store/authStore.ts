@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ApiUser } from "@/features/auth/services/authService";
+import type { ApiUser } from "../services/authService";
 
 interface AuthState {
   user: ApiUser | null;
@@ -9,6 +9,7 @@ interface AuthState {
   setLoading: (value: boolean) => void;
   setInitialized: (value: boolean) => void;
 }
+
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   isLoading: true,

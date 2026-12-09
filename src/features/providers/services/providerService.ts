@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import axios from "axios";
 import { readJson, writeJson } from "@/core/storage/json-store";
 import type { Provider, ProviderKind } from "../types/provider.types";
 
@@ -37,7 +38,6 @@ export async function getActiveProviderId(): Promise<string | null> {
 }
 export async function setActiveProviderId(id: string): Promise<void> {
   await writeJson(ACTIVE_PROVIDER_KEY, id);
-  window.dispatchEvent(new Event("imrabo:provider-changed"));
 }
 export async function saveProvider(input: {
   id?: string; name: string; kind: ProviderKind; baseUrl: string; apiKey: string; model: string;
@@ -59,7 +59,6 @@ export async function saveProvider(input: {
   await writeProviders(providers);
   await writeSecret(id, input.apiKey.trim());
   if (!(await getActiveProviderId())) await setActiveProviderId(id);
-  window.dispatchEvent(new Event("imrabo:providers-changed"));
   return { ...provider, apiKey: input.apiKey.trim() };
 }
 async function writeProviders(providers: Provider[]) {
@@ -78,11 +77,14 @@ export async function deleteProvider(id: string): Promise<void> {
 }
 export async function fetchProviderModels(provider: Provider): Promise<string[]> {
   const apiKey = provider.apiKey || await getSecret(provider.id);
-  const response = await fetch(`${provider.baseUrl.replace(/\/$/, "")}/models`, {
-    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
-  });
-  if (!response.ok) throw new Error(`Model discovery failed (${response.status}).`);
-  const data = (await response.json()) as { data?: Array<{ id?: string }> };
+  const { data } = await axios.get<{ data?: Array<{ id?: string }> }>(
+    `${provider.baseUrl.replace(/\/$/, "")}/models`,
+    {
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+      timeout: 15_000,
+      maxRedirects: 0,
+    },
+  );
   return (data.data ?? []).map((model) => model.id).filter((id): id is string => Boolean(id));
 }
 export async function testProviderConnection(provider: Provider) {

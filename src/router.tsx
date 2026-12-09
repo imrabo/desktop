@@ -19,7 +19,7 @@ import ToolsPage from "./features/tools/pages/ToolsPage";
 import ToolDetailPage from "./features/tools/pages/ToolDetailPage";
 import AuthPage from "./features/auth/pages/AuthPage";
 import { RequireAuth } from "./providers/RequireAuth";
-import { useAuth } from "./providers/AuthProvider";
+import { useAuth } from "./features/auth/hooks/AuthProvider";
 
 function RootPage() {
   const { isAuthenticated, isLoading, isInitialized } = useAuth();

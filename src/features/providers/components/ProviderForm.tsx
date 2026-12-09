@@ -3,11 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  fetchProviderModels,
-  saveProvider,
-  testProviderConnection,
-} from "../services/providerService";
+import { fetchProviderModels, testProviderConnection } from "../services/providerService";
+import { useProviders } from "../hooks/useProviders";
 import type { Provider, ProviderKind } from "../types/provider.types";
 
 const presets: Record<ProviderKind, { name: string; baseUrl: string }> = {
@@ -25,6 +22,7 @@ export function ProviderForm({ provider, onSaved }: { provider?: Provider | null
   const [models, setModels] = useState<string[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const providersQuery = useProviders();
 
   useEffect(() => {
     if (!provider) return;
@@ -75,7 +73,7 @@ export function ProviderForm({ provider, onSaved }: { provider?: Provider | null
     setBusy(true);
     setStatus(null);
     try {
-      await saveProvider({ id: provider?.id, name, kind, baseUrl, apiKey, model });
+      await providersQuery.save.mutateAsync({ id: provider?.id, name, kind, baseUrl, apiKey, model });
       setStatus("Provider saved.");
       onSaved?.();
     } catch (error) {

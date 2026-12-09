@@ -1,3 +1,4 @@
+import axios from "axios";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { readJson, writeJson } from "@/core/storage/json-store";
 import { connectorManifestSchema } from "../schemas/catalog.schema";
@@ -240,17 +241,21 @@ function parseSseOrJson(text: string): Record<string, unknown> {
 }
 
 async function mcpRequest(endpoint: string, headers: Record<string, string>, id: number, method: string, params: Record<string, unknown> = {}, sessionId?: string) {
-  const response = await fetch(endpoint, {
-    method: "POST",
-    redirect: "error",
-    headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", ...headers, ...(sessionId ? { "mcp-session-id": sessionId } : {}) },
-    body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!response.ok) throw new Error(`MCP ${method} failed (${response.status}).`);
-  const session = response.headers.get("mcp-session-id") ?? sessionId;
-  const text = await response.text();
-  return { data: parseSseOrJson(text), session };
+  const response = await axios.post<string>(
+    endpoint,
+    { jsonrpc: "2.0", id, method, params },
+    {
+      headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", ...headers, ...(sessionId ? { "mcp-session-id": sessionId } : {}) },
+      timeout: 20_000,
+      maxRedirects: 0,
+      responseType: "text",
+      transformResponse: [(value) => value],
+      validateStatus: () => true,
+    },
+  );
+  if (response.status < 200 || response.status >= 300) throw new Error(`MCP ${method} failed (${response.status}).`);
+  const session = String(response.headers["mcp-session-id"] ?? sessionId ?? "") || undefined;
+  return { data: parseSseOrJson(response.data), session };
 }
 
 async function discoverConnectorTools(item: InstalledConnector): Promise<InstalledConnector["runtimeTools"]> {
@@ -280,13 +285,16 @@ async function discoverConnectorTools(item: InstalledConnector): Promise<Install
       capabilities: {},
       clientInfo: { name: "ImRabo Desktop", version: "0.1.6" },
     });
-    await fetch(endpoint, {
-      method: "POST",
-      redirect: "error",
-      headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", ...headers, ...(initialized.session ? { "mcp-session-id": initialized.session } : {}) },
-      body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }),
-      signal: AbortSignal.timeout(10_000),
-    });
+    await axios.post(
+      endpoint,
+      { jsonrpc: "2.0", method: "notifications/initialized", params: {} },
+      {
+        headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", ...headers, ...(initialized.session ? { "mcp-session-id": initialized.session } : {}) },
+        timeout: 10_000,
+        maxRedirects: 0,
+        validateStatus: (status) => status >= 200 && status < 300,
+      },
+    );
     const listed = await mcpRequest(endpoint, headers, 2, "tools/list", {}, initialized.session);
     const result = listed.data.result as Record<string, unknown> | undefined;
     const remoteTools = Array.isArray(result?.tools) ? result!.tools as Array<Record<string, unknown>> : [];
@@ -434,14 +442,21 @@ export async function executeConnectorTool(name: string, rawArguments: string): 
     }
   });
   const body = resolveTemplate(rawTool.bodyTemplate, args);
-  const response = await fetch(url, {
+  const response = await axios.request<string>({
+    url: url.toString(),
     method,
-    redirect: "error",
-    headers: requestHeaders,
-    ...(method === "GET" || method === "DELETE" ? {} : { body: JSON.stringify(body ?? args), headers: { ...requestHeaders, "Content-Type": "application/json" } }),
-    signal: AbortSignal.timeout(20_000),
+    headers: {
+      ...requestHeaders,
+      ...(method === "GET" || method === "DELETE" ? {} : { "Content-Type": "application/json" }),
+    },
+    data: method === "GET" || method === "DELETE" ? undefined : body ?? args,
+    timeout: 20_000,
+    maxRedirects: 0,
+    responseType: "text",
+    transformResponse: [(value) => value],
+    validateStatus: () => true,
   });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`${item.name} tool ${toolName} failed (${response.status}): ${text.slice(0, 500)}`);
+  const text = typeof response.data === "string" ? response.data : JSON.stringify(response.data ?? "");
+  if (response.status < 200 || response.status >= 300) throw new Error(`${item.name} tool ${toolName} failed (${response.status}): ${text.slice(0, 500)}`);
   return text.slice(0, 20_000);
 }

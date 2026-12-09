@@ -1,16 +1,39 @@
-import { useEffect, useState } from "react";
-import { listMcpServers } from "../services/mcpService";
-import type { McpServer } from "../types/mcp.types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { deleteMcpServer, listMcpServers, saveMcpServer, connectMcpServer } from "../services/mcpService";
+
+export const mcpQueryKeys = {
+  all: ["mcp"] as const,
+  servers: () => [...mcpQueryKeys.all, "servers"] as const,
+};
 
 export function useMcp() {
-  const [servers, setServers] = useState<McpServer[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: mcpQueryKeys.servers(),
+    queryFn: listMcpServers,
+  });
 
-  useEffect(() => {
-    listMcpServers()
-      .then(setServers)
-      .finally(() => setIsLoading(false));
-  }, []);
+  const save = useMutation({
+    mutationFn: saveMcpServer,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: mcpQueryKeys.servers() });
+    },
+  });
+  const remove = useMutation({
+    mutationFn: deleteMcpServer,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: mcpQueryKeys.servers() });
+    },
+  });
+  const connect = useMutation({ mutationFn: connectMcpServer });
 
-  return { servers, isLoading };
+  return {
+    servers: query.data ?? [],
+    isLoading: query.isLoading,
+    error: query.error,
+    refetch: query.refetch,
+    save,
+    remove,
+    connect,
+  };
 }

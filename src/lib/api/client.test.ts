@@ -23,6 +23,27 @@ vi.mock("axios", () => {
   };
 });
 
+describe("API URL normalization", () => {
+  it.each([
+    ["users", "/users"],
+    ["/users", "/users"],
+    ["/api/v1/users", "/users"],
+    ["api/v1/users", "/users"],
+    ["/api/v1/auth-user/login", "/auth-user/login"],
+    ["/api/v1", "/"],
+  ])("normalizes %s to %s", async (input, expected) => {
+    const { buildApiUrl } = await import("./client");
+    expect(buildApiUrl(input)).toBe(expected);
+  });
+
+  it("does not rewrite absolute URLs", async () => {
+    const { buildApiUrl } = await import("./client");
+    expect(buildApiUrl("https://identity.example.com/token")).toBe(
+      "https://identity.example.com/token",
+    );
+  });
+});
+
 describe("API token response parsing", () => {
   afterEach(() => {
     vi.clearAllMocks();

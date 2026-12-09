@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { useAuth } from "@/providers/AuthProvider";
+import { useAuth } from "@/features/auth/hooks/AuthProvider";
 
 export function RequireAuth() {
   const { isAuthenticated, isLoading, isInitialized } = useAuth();

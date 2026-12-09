@@ -1,3 +1,4 @@
+import axios from "axios";
 import { isTauri } from "@tauri-apps/api/core";
 
 import { listWorkspaceDirectory, readWorkspaceFile, writeWorkspaceFile, deleteWorkspaceFile, createWorkspaceDirectory, deleteWorkspaceDirectory, copyWorkspaceFile, moveWorkspaceFile, getWorkspaceFileMetadata, initializeWorkspace } from "@/core/storage/tauri-filesystem";
@@ -1077,15 +1078,24 @@ function validatePublicHttpsUrl(raw: string): URL {
 
 async function makeHttpsRequest(urlValue: string, method: string, body?: string) {
   const url = validatePublicHttpsUrl(urlValue);
-  const response = await fetch(url.toString(), {
+  const response = await axios.request({
+    url: url.toString(),
     method,
-    redirect: "error",
-    headers: body === undefined ? { Accept: "application/json, text/plain, */*" } : { Accept: "application/json, text/plain, */*", "Content-Type": "application/json" },
-    ...(body === undefined || method === "GET" || method === "DELETE" ? {} : { body }),
-    signal: AbortSignal.timeout(15_000),
+    data: body,
+    headers: body === undefined
+      ? { Accept: "application/json, text/plain, */*" }
+      : { Accept: "application/json, text/plain, */*", "Content-Type": "application/json" },
+    timeout: 15_000,
+    maxRedirects: 0,
+    responseType: "text",
+    transformResponse: [(value) => value],
+    validateStatus: () => true,
   });
-  const responseText = (await response.text()).slice(0, 20_000);
-  return { status: response.status, ok: response.ok, contentType: response.headers.get("content-type"), body: responseText };
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(`HTTP request failed (${response.status}).`);
+  }
+  const text = typeof response.data === "string" ? response.data : JSON.stringify(response.data ?? "");
+  try { return JSON.parse(text); } catch { return text; }
 }
 
 export async function executeBuiltinTool(
