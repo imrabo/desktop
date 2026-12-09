@@ -1,4 +1,4 @@
-import { apiClient, axiosClient, clearAccessToken, setAccessToken } from "@/lib/api/client";
+import { apiClient, axiosClient, clearAccessToken, readAccessToken, setAccessToken } from "@/lib/api/client";
 
 export interface ApiUser {
   id: number;
@@ -55,7 +55,7 @@ export const authService = {
   },
 
   async currentUser() {
-    return unwrap<ApiUser>(await apiClient.get<unknown>("/auth-user/me"));
+    return apiClient.get<ApiUser>("/auth-user/me");
   },
 
   async refresh() {
