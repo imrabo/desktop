@@ -5,34 +5,41 @@ import { remoteAgentApi } from "@/features/agents/services/remoteAgentApi";
 const WORKSPACE_KEY = "imrabo:workspace-id";
 const USER_KEY = "imrabo:user-id";
 
-export async function initializeCloudIdentity(user: ApiUser) {
+export async function initializeCloudIdentity(user: ApiUser): Promise<string> {
   localStorage.setItem(USER_KEY, String(user.id));
-  const teams = await workspaceApi.listTeams();
-  let workspaceId = Number(localStorage.getItem(WORKSPACE_KEY));
-  const selected = teams.find((team) => String(team.id) === String(workspaceId)) ?? teams[0];
 
-  if (selected) workspaceId = Number(selected.id);
-  if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
-    // The current API contract has no standalone workspace-create route; teams are the available tenant container.
-    const slugBase = (user.email.split("@")[0] || "personal")
-      .toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "personal";
+  const teams = await workspaceApi.listTeams();
+  const storedWorkspaceId = localStorage.getItem(WORKSPACE_KEY);
+  const selected =
+    teams.find((team) => String(team.id) === storedWorkspaceId) ?? teams[0];
+
+  let workspaceId = selected ? String(selected.id) : "";
+
+  if (!workspaceId) {
+    const slugBase =
+      (user.email.split("@")[0] || "personal")
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 70) || "personal";
     const created = await workspaceApi.createTeam({
       name: "Personal workspace",
       slug: `${slugBase}-${user.id}-${Math.floor(Date.now() / 1000)}`,
       description: "Personal ImRabo workspace",
     });
-    workspaceId = Number(created.id);
+    workspaceId = String(created.id);
   }
 
-  if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
+  if (!workspaceId) {
     throw new Error("The backend did not return a valid workspace identifier.");
   }
-  localStorage.setItem(WORKSPACE_KEY, String(workspaceId));
+
+  localStorage.setItem(WORKSPACE_KEY, workspaceId);
 
   const agents = await remoteAgentApi.list();
   if (!agents.length) {
     await remoteAgentApi.create({
-      workspace_id: workspaceId,
+      workspace_id: Number(workspaceId),
       name: "ImRabo Assistant",
       slug: "imrabo-assistant",
       description: "Your personal ImRabo assistant.",
@@ -43,6 +50,7 @@ export async function initializeCloudIdentity(user: ApiUser) {
       enabled: true,
     });
   }
+
   return workspaceId;
 }
 
