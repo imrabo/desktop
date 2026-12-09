@@ -15,20 +15,56 @@ const API_TIMEOUT = 30_000;
 
 const configuredBaseUrl = import.meta.env.VITE_PUBLIC_API_URL?.trim();
 
+/**
+ * Normalize the configured API URL to an origin.
+ *
+ * Supported:
+ * https://api.example.com
+ * https://api.example.com/
+ * https://api.example.com/api/v1
+ * https://api.example.com/api/v1/
+ *
+ * The returned value never contains /api/v1.
+ */
 function normalizeApiOrigin(value?: string): string | undefined {
   if (!value) return undefined;
 
-  // Remove trailing slashes and an optional API prefix.
-  return value
+  const normalized = value
+    .trim()
     .replace(/\/+$/, "")
-    .replace(/\/api\/v1$/i, "");
+    .replace(/\/api\/v1$/i, "")
+    .replace(/\/+$/, "");
+
+  if (!normalized) return undefined;
+
+  try {
+    const url = new URL(normalized);
+
+    if (!["http:", "https:"].includes(url.protocol)) {
+      throw new Error("Unsupported API URL protocol.");
+    }
+
+    // API configuration must contain an origin, not an arbitrary path.
+    if (url.pathname !== "/" || url.search || url.hash) {
+      throw new Error(
+        "VITE_PUBLIC_API_URL must be an API origin, optionally ending in /api/v1.",
+      );
+    }
+
+    return url.origin;
+  } catch (error) {
+    if (error instanceof Error) {
+      console.error("Invalid VITE_PUBLIC_API_URL:", error.message);
+    }
+    return undefined;
+  }
 }
 
 const API_BASE_URL = normalizeApiOrigin(configuredBaseUrl);
 
 if (!API_BASE_URL) {
   console.warn(
-    "VITE_PUBLIC_API_URL is not configured. Cloud account features will be unavailable.",
+    "VITE_PUBLIC_API_URL is not configured or invalid. Cloud account features will be unavailable.",
   );
 }
 
@@ -94,7 +130,7 @@ type RetryableRequestConfig = InternalAxiosRequestConfig & {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Produces an API path with exactly one /api/v1 prefix.
+ * Returns a request path with exactly one /api/v1 prefix.
  *
  * Examples:
  * users                 -> /api/v1/users
@@ -102,7 +138,7 @@ type RetryableRequestConfig = InternalAxiosRequestConfig & {
  * /api/v1/users         -> /api/v1/users
  * api/v1/users          -> /api/v1/users
  */
-function buildApiUrl(path: string): string {
+export function buildApiUrl(path: string): string {
   const normalizedPath = path.trim().replace(/^\/+/, "");
 
   if (!normalizedPath) {
@@ -110,8 +146,10 @@ function buildApiUrl(path: string): string {
   }
 
   if (
-    normalizedPath === API_PREFIX.slice(1) ||
-    normalizedPath.startsWith(`${API_PREFIX.slice(1)}/`)
+    normalizedPath.toLowerCase() === API_PREFIX.slice(1) ||
+    normalizedPath.toLowerCase().startsWith(
+      `${API_PREFIX.slice(1)}/`,
+    )
   ) {
     return `/${normalizedPath}`;
   }
@@ -120,14 +158,19 @@ function buildApiUrl(path: string): string {
 }
 
 /**
- * Returns the complete API URL.
+ * IMPORTANT:
+ * Axios baseURL contains only the origin.
+ * API_PREFIX is added exclusively by buildApiUrl().
+ *
+ * This prevents:
+ * /api/v1/api/v1/
  */
 function buildApiBaseUrl(): string | undefined {
-  return API_BASE_URL ? `${API_BASE_URL}${API_PREFIX}` : undefined;
+  return API_BASE_URL;
 }
 
 /**
- * Used for requests that bypass the Axios instance.
+ * Builds an absolute API URL for requests that bypass axiosClient.
  */
 function buildAbsoluteApiUrl(path: string): string {
   if (!API_BASE_URL) {
@@ -139,6 +182,19 @@ function buildAbsoluteApiUrl(path: string): string {
   }
 
   return `${API_BASE_URL}${buildApiUrl(path)}`;
+}
+
+/**
+ * Throws a consistent configuration error before cloud API requests.
+ */
+function ensureConfigured(): void {
+  if (!API_BASE_URL) {
+    throw new ApiError(
+      "Cloud API is not configured. Set VITE_PUBLIC_API_URL to the API origin, optionally ending in /api/v1.",
+      0,
+      "API_NOT_CONFIGURED",
+    );
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -229,7 +285,8 @@ function unwrap<T>(body: unknown): T {
 /* Axios Instance                                                             */
 /* -------------------------------------------------------------------------- */
 
-const axiosClient: AxiosInstance = axios.create({
+export const axiosClient: AxiosInstance = axios.create({
+  // Origin only. Never append /api/v1 here.
   baseURL: buildApiBaseUrl(),
   timeout: API_TIMEOUT,
   withCredentials: true,
@@ -300,14 +357,11 @@ async function refreshAccessToken(): Promise<string | null> {
 
       return token.access_token;
     } catch (error) {
-      // An invalid or expired refresh session.
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         clearAccessToken();
         return null;
       }
 
-      // Do not silently treat network errors or server failures
-      // as an expired authentication session.
       throw error;
     } finally {
       refreshPromise = null;
@@ -405,8 +459,6 @@ axiosClient.interceptors.response.use(
 
         clearAccessToken();
       } catch (refreshError) {
-        // Preserve the refresh failure instead of disguising
-        // a server or network error as an ordinary 401.
         return Promise.reject(
           refreshError instanceof ApiError
             ? refreshError
@@ -430,21 +482,11 @@ export class ApiClient {
     private readonly client: AxiosInstance = axiosClient,
   ) {}
 
-  private ensureConfigured(): void {
-    if (!API_BASE_URL) {
-      throw new ApiError(
-        "Cloud API is not configured. Set VITE_PUBLIC_API_URL to the API origin (without /api/v1).",
-        0,
-        "API_NOT_CONFIGURED",
-      );
-    }
-  }
-
   async get<T>(
     url: string,
     config?: AxiosRequestConfig,
   ): Promise<T> {
-    this.ensureConfigured();
+    ensureConfigured();
 
     const response = await this.client.get<T>(
       buildApiUrl(url),
@@ -459,7 +501,7 @@ export class ApiClient {
     data?: unknown,
     config?: AxiosRequestConfig,
   ): Promise<T> {
-    this.ensureConfigured();
+    ensureConfigured();
 
     const response = await this.client.post<T>(
       buildApiUrl(url),
@@ -475,7 +517,7 @@ export class ApiClient {
     data?: unknown,
     config?: AxiosRequestConfig,
   ): Promise<T> {
-    this.ensureConfigured();
+    ensureConfigured();
 
     const response = await this.client.patch<T>(
       buildApiUrl(url),
@@ -490,7 +532,7 @@ export class ApiClient {
     url: string,
     config?: AxiosRequestConfig,
   ): Promise<T> {
-    this.ensureConfigured();
+    ensureConfigured();
 
     const response = await this.client.delete<T>(
       buildApiUrl(url),
@@ -506,5 +548,3 @@ export class ApiClient {
 /* -------------------------------------------------------------------------- */
 
 export const apiClient = new ApiClient();
-
-export { axiosClient };

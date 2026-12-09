@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deleteMcpServer, listMcpServers, saveMcpServer, connectMcpServer } from "../services/mcpService";
-import type { McpServer } from "../types/mcp.types";
 
 export const mcpQueryKeys = {
   all: ["mcp"] as const,
