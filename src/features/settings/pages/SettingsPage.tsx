@@ -34,6 +34,7 @@ export default function SettingsPage() {
           <p className="mt-1 text-sm text-muted-foreground">Configure your ImRabo application, prompts, and execution behavior.</p>
         </header>
 
+        <div className="mb-6 flex items-center justify-between rounded-xl border p-4"><div><h2 className="font-medium">Local data</h2><p className="text-sm text-muted-foreground">View workspace files, storage paths, and choose where local workspace data lives.</p></div><a href="/local-data" className="text-sm font-medium text-primary hover:underline">Manage local data →</a></div>
         <Tabs value={activeTab} onValueChange={(value) => setSearchParams({ tab: value })} className="w-full">
           <TabsList className="mb-6 flex h-auto flex-wrap">
             <TabsTrigger value="general">General</TabsTrigger>
