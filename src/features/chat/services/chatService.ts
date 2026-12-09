@@ -1,3 +1,4 @@
+import axios from "axios";
 import { getSettings } from "@/features/settings/services/settingsService";
 import { resolveModelProfile } from "@/features/models/services/modelService";
 import { executeEnabledToolCall, getEnabledToolDefinitions } from "@/features/tools/services/toolRegistry";
@@ -93,16 +94,28 @@ function parseToolCalls(raw: unknown): FunctionCall[] {
 
 async function streamCompletion(options: CompletionOptions): Promise<StreamResult> {
   const body = getCompletionBody(options);
-  const send = async (requestBody: Record<string, unknown>) => fetch(options.endpoint, {
-    method: "POST",
-    headers: options.headers,
-    signal: options.signal,
-    body: JSON.stringify(requestBody),
-  });
+  const send = async (requestBody: Record<string, unknown>) => axios.post<{
+    choices?: Array<{ message?: { content?: string | null; tool_calls?: unknown } }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  }>(
+    options.endpoint,
+    requestBody,
+    {
+      headers: options.headers,
+      signal: options.signal,
+      timeout: 0,
+      responseType: requestBody.stream === false ? "json" : "stream",
+      adapter: "fetch",
+      validateStatus: () => true,
+      maxRedirects: 0,
+    },
+  );
 
   let response = await send(body);
-  if (!response.ok) {
-    const errorBody = await response.text().catch(() => "");
+  if (response.status < 200 || response.status >= 300) {
+    const errorBody = typeof response.data === "string"
+      ? response.data
+      : JSON.stringify(response.data ?? "");
     const compatibleBody = { ...body };
     let retry = false;
     if ("stream_options" in compatibleBody && /stream_options|unknown parameter|unsupported parameter/i.test(errorBody)) {
@@ -118,8 +131,8 @@ async function streamCompletion(options: CompletionOptions): Promise<StreamResul
     }
   }
 
-  if (!response.ok) {
-    const errorBody = await response.text().catch(() => "");
+  if (response.status < 200 || response.status >= 300) {
+    const errorBody = typeof response.data === "string" ? response.data : JSON.stringify(response.data ?? "");
     if (options.tools?.length && /tool|function|unsupported|not support|unknown parameter/i.test(errorBody)) {
       throw new Error("The selected model/provider rejected tool calling. Disable tool calling for this model or choose a compatible model.");
     }
@@ -127,10 +140,7 @@ async function streamCompletion(options: CompletionOptions): Promise<StreamResul
   }
 
   if (body.stream === false) {
-    const data = await response.json() as {
-      choices?: Array<{ message?: { content?: string | null; tool_calls?: unknown } }>;
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
-    };
+    const data = response.data;
     const message = data.choices?.[0]?.message;
     const content = message?.content ?? "";
     if (content) options.onToken?.(content);
@@ -142,8 +152,9 @@ async function streamCompletion(options: CompletionOptions): Promise<StreamResul
     return { content, toolCalls: parseToolCalls(message?.tool_calls), usage };
   }
 
-  if (!response.body) throw new Error("The provider returned no response stream.");
-  const reader = response.body.getReader();
+  const stream = response.data as ReadableStream<Uint8Array> | undefined;
+  if (!stream || typeof stream.getReader !== "function") throw new Error("The Axios streaming adapter did not return a readable response stream.");
+  const reader = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let content = "";
