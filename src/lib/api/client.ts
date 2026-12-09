@@ -1,9 +1,40 @@
+
 import axios, {
   AxiosError,
   type AxiosInstance,
   type AxiosRequestConfig,
   type InternalAxiosRequestConfig,
 } from "axios";
+
+/* -------------------------------------------------------------------------- */
+/* Configuration                                                              */
+/* -------------------------------------------------------------------------- */
+
+const API_PREFIX = "/api/v1";
+const API_TIMEOUT = 30_000;
+
+const configuredBaseUrl = import.meta.env.VITE_PUBLIC_API_URL?.trim();
+
+function normalizeApiOrigin(value?: string): string | undefined {
+  if (!value) return undefined;
+
+  // Remove trailing slashes and an optional API prefix.
+  return value
+    .replace(/\/+$/, "")
+    .replace(/\/api\/v1$/i, "");
+}
+
+const API_BASE_URL = normalizeApiOrigin(configuredBaseUrl);
+
+if (!API_BASE_URL) {
+  console.warn(
+    "VITE_PUBLIC_API_URL is not configured. Cloud account features will be unavailable.",
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Errors                                                                     */
+/* -------------------------------------------------------------------------- */
 
 export class ApiError extends Error {
   constructor(
@@ -14,31 +45,34 @@ export class ApiError extends Error {
   ) {
     super(message);
     this.name = "ApiError";
+    Object.setPrototypeOf(this, new.target.prototype);
   }
 }
 
-const API_PREFIX = "/api/v1";
-const configuredBaseUrl = import.meta.env.VITE_PUBLIC_API_URL?.trim();
-const API_BASE_URL = configuredBaseUrl
-  ? configuredBaseUrl.replace(/\/+$/, "")
-  : undefined;
-
-if (!API_BASE_URL) {
-  console.warn("VITE_PUBLIC_API_URL is not configured. Cloud account features will be unavailable.");
-}
+/* -------------------------------------------------------------------------- */
+/* Authentication Token Management                                           */
+/* -------------------------------------------------------------------------- */
 
 let accessToken: string | null = null;
+
+/**
+ * Shared refresh promise prevents multiple simultaneous refresh requests.
+ */
 let refreshPromise: Promise<string | null> | null = null;
 
-export const setAccessToken = (token: string | null) => {
+export const setAccessToken = (token: string | null): void => {
   accessToken = token;
 };
 
-export const getAccessToken = () => accessToken;
+export const getAccessToken = (): string | null => accessToken;
 
-export const clearAccessToken = () => {
+export const clearAccessToken = (): void => {
   accessToken = null;
 };
+
+/* -------------------------------------------------------------------------- */
+/* API Response Types                                                         */
+/* -------------------------------------------------------------------------- */
 
 type ApiEnvelope = {
   success?: unknown;
@@ -50,6 +84,66 @@ type TokenPayload = {
   access_token?: unknown;
   token_type?: unknown;
 };
+
+type RetryableRequestConfig = InternalAxiosRequestConfig & {
+  _retry?: boolean;
+};
+
+/* -------------------------------------------------------------------------- */
+/* URL Handling                                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Produces an API path with exactly one /api/v1 prefix.
+ *
+ * Examples:
+ * users                 -> /api/v1/users
+ * /users                -> /api/v1/users
+ * /api/v1/users         -> /api/v1/users
+ * api/v1/users          -> /api/v1/users
+ */
+function buildApiUrl(path: string): string {
+  const normalizedPath = path.trim().replace(/^\/+/, "");
+
+  if (!normalizedPath) {
+    return API_PREFIX;
+  }
+
+  if (
+    normalizedPath === API_PREFIX.slice(1) ||
+    normalizedPath.startsWith(`${API_PREFIX.slice(1)}/`)
+  ) {
+    return `/${normalizedPath}`;
+  }
+
+  return `${API_PREFIX}/${normalizedPath}`;
+}
+
+/**
+ * Returns the complete API URL.
+ */
+function buildApiBaseUrl(): string | undefined {
+  return API_BASE_URL ? `${API_BASE_URL}${API_PREFIX}` : undefined;
+}
+
+/**
+ * Used for requests that bypass the Axios instance.
+ */
+function buildAbsoluteApiUrl(path: string): string {
+  if (!API_BASE_URL) {
+    throw new ApiError(
+      "Cloud API is not configured. Set VITE_PUBLIC_API_URL.",
+      0,
+      "API_NOT_CONFIGURED",
+    );
+  }
+
+  return `${API_BASE_URL}${buildApiUrl(path)}`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* API Response Parsing                                                       */
+/* -------------------------------------------------------------------------- */
 
 function unwrapApiPayload(body: unknown): unknown {
   if (!body || typeof body !== "object" || !("success" in body)) {
@@ -63,6 +157,8 @@ function unwrapApiPayload(body: unknown): unknown {
       typeof envelope.message === "string"
         ? envelope.message
         : "The API request failed.",
+      400,
+      "API_REQUEST_FAILED",
     );
   }
 
@@ -78,41 +174,64 @@ function unwrapApiPayload(body: unknown): unknown {
   return body;
 }
 
-export function readTokenResponse(body: unknown): { access_token: string; token_type?: string } {
+/**
+ * Extracts and validates the access token from an authentication response.
+ */
+export function readTokenResponse(body: unknown): {
+  access_token: string;
+  token_type?: string;
+} {
   const payload = unwrapApiPayload(body);
 
   if (!payload || typeof payload !== "object") {
-    throw new ApiError("The authentication service did not return an access token.", 502, "AUTH_TOKEN_MISSING");
+    throw new ApiError(
+      "The authentication service did not return an access token.",
+      502,
+      "AUTH_TOKEN_MISSING",
+    );
   }
 
   const tokenPayload = payload as TokenPayload;
-  const accessTokenValue = tokenPayload.access_token;
+  const token = tokenPayload.access_token;
 
-  if (typeof accessTokenValue !== "string" || accessTokenValue.trim().length === 0) {
-    throw new ApiError("The authentication service did not return an access token.", 502, "AUTH_TOKEN_MISSING");
+  if (typeof token !== "string" || !token.trim()) {
+    throw new ApiError(
+      "The authentication service did not return an access token.",
+      502,
+      "AUTH_TOKEN_MISSING",
+    );
   }
 
-  if (tokenPayload.token_type !== undefined && typeof tokenPayload.token_type !== "string") {
-    throw new ApiError("The authentication service returned an invalid token type.", 502, "AUTH_TOKEN_INVALID");
+  if (
+    tokenPayload.token_type !== undefined &&
+    typeof tokenPayload.token_type !== "string"
+  ) {
+    throw new ApiError(
+      "The authentication service returned an invalid token type.",
+      502,
+      "AUTH_TOKEN_INVALID",
+    );
   }
 
   return {
-    access_token: accessTokenValue,
-    ...(typeof tokenPayload.token_type === "string" ? { token_type: tokenPayload.token_type } : {}),
+    access_token: token,
+    ...(typeof tokenPayload.token_type === "string"
+      ? { token_type: tokenPayload.token_type }
+      : {}),
   };
 }
 
-function buildApiUrl(path: string): string {
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  if (normalizedPath === API_PREFIX || normalizedPath.startsWith(`${API_PREFIX}/`)) {
-    return normalizedPath;
-  }
-  return `${API_PREFIX}${normalizedPath}`;
+function unwrap<T>(body: unknown): T {
+  return unwrapApiPayload(body) as T;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Axios Instance                                                             */
+/* -------------------------------------------------------------------------- */
+
 const axiosClient: AxiosInstance = axios.create({
-  baseURL: API_BASE_URL ? `${API_BASE_URL}${API_PREFIX}` : undefined,
-  timeout: 30_000,
+  baseURL: buildApiBaseUrl(),
+  timeout: API_TIMEOUT,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
@@ -120,36 +239,76 @@ const axiosClient: AxiosInstance = axios.create({
   },
 });
 
-axiosClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  if (accessToken) {
-    config.headers.Authorization = `Bearer ${accessToken}`;
-  } else {
-    delete config.headers.Authorization;
-  }
-  return config;
-});
+/* -------------------------------------------------------------------------- */
+/* Request Interceptor                                                        */
+/* -------------------------------------------------------------------------- */
 
+axiosClient.interceptors.request.use(
+  (config: InternalAxiosRequestConfig) => {
+    if (accessToken) {
+      config.headers.Authorization = `Bearer ${accessToken}`;
+    } else {
+      delete config.headers.Authorization;
+    }
+
+    return config;
+  },
+);
+
+/* -------------------------------------------------------------------------- */
+/* Refresh Token                                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Refreshes the access token using the refresh cookie.
+ *
+ * Concurrent requests share one refresh operation.
+ *
+ * Returns:
+ * - access token when refresh succeeds
+ * - null when refresh is rejected with 401
+ *
+ * Network errors and server errors are propagated.
+ */
 async function refreshAccessToken(): Promise<string | null> {
-  if (refreshPromise) return refreshPromise;
-  if (!API_BASE_URL) return null;
+  if (refreshPromise) {
+    return refreshPromise;
+  }
 
-  refreshPromise = (async () => {
+  if (!API_BASE_URL) {
+    return null;
+  }
+
+  refreshPromise = (async (): Promise<string | null> => {
     try {
       const response = await axios.post(
-        `${API_BASE_URL}${API_PREFIX}/auth-user/refresh`,
+        buildAbsoluteApiUrl("/auth-user/refresh"),
         {},
         {
           withCredentials: true,
-          timeout: 30_000,
-          headers: { Accept: "application/json", "Content-Type": "application/json" },
+          timeout: API_TIMEOUT,
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
         },
       );
+
       const token = readTokenResponse(response.data);
+
       setAccessToken(token.access_token);
+
       return token.access_token;
-    } catch {
-      clearAccessToken();
-      return null;
+    } catch (error) {
+      // An invalid or expired refresh session.
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        clearAccessToken();
+        return null;
+      }
+
+      // Do not silently treat network errors or server failures
+      // as an expired authentication session.
+      throw error;
     } finally {
       refreshPromise = null;
     }
@@ -158,71 +317,120 @@ async function refreshAccessToken(): Promise<string | null> {
   return refreshPromise;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Response Error Parsing                                                     */
+/* -------------------------------------------------------------------------- */
+
+function getApiError(error: AxiosError): ApiError {
+  const body = error.response?.data as
+    | Record<string, unknown>
+    | undefined;
+
+  const detail = body?.detail;
+
+  const detailMessage =
+    typeof detail === "string"
+      ? detail
+      : Array.isArray(detail)
+        ? detail
+            .map((item) => {
+              if (
+                item &&
+                typeof item === "object" &&
+                "msg" in item
+              ) {
+                return String(
+                  (item as { msg: unknown }).msg,
+                );
+              }
+
+              return String(item);
+            })
+            .join("; ")
+        : undefined;
+
+  const message =
+    (typeof body?.message === "string" && body.message) ||
+    detailMessage ||
+    error.message ||
+    "The request could not be completed.";
+
+  return new ApiError(
+    message,
+    error.response?.status ?? 0,
+    String(body?.code ?? "HTTP_ERROR"),
+    detail ?? body?.errors,
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Response Interceptor                                                       */
+/* -------------------------------------------------------------------------- */
+
 axiosClient.interceptors.response.use(
   (response) => response,
+
   async (error: AxiosError) => {
     const original = error.config as
-      | (InternalAxiosRequestConfig & { _retry?: boolean })
+      | RetryableRequestConfig
       | undefined;
-    const requestUrl = original?.url ?? "";
 
-    if (
-      error.response?.status === 401 &&
-      original &&
-      !original._retry &&
-      !requestUrl.includes("/auth-user/login") &&
-      !requestUrl.includes("/auth-user/refresh") &&
-      !requestUrl.includes("/auth-user/register")
-    ) {
-      original._retry = true;
-      const token = await refreshAccessToken();
-
-      if (token) {
-        original.headers.Authorization = `Bearer ${token}`;
-        return axiosClient(original);
-      }
-
-      clearAccessToken();
+    if (!original) {
+      return Promise.reject(getApiError(error));
     }
 
-    const body = error.response?.data as Record<string, unknown> | undefined;
-    const detail = body?.detail;
-    const detailMessage =
-      typeof detail === "string"
-        ? detail
-        : Array.isArray(detail)
-          ? detail.map((item) => {
-              if (item && typeof item === "object" && "msg" in item) {
-                return String((item as { msg: unknown }).msg);
-              }
-              return String(item);
-            }).join("; ")
-          : undefined;
-    const message =
-      (typeof body?.message === "string" && body.message) ||
-      detailMessage ||
-      error.message ||
-      "The request could not be completed.";
+    const requestUrl = original.url ?? "";
 
-    return Promise.reject(
-      new ApiError(
-        message,
-        error.response?.status ?? 0,
-        String(body?.code ?? "HTTP_ERROR"),
-        detail ?? body?.errors,
-      ),
-    );
+    const isAuthenticationEndpoint =
+      requestUrl.includes("/auth-user/login") ||
+      requestUrl.includes("/auth-user/refresh") ||
+      requestUrl.includes("/auth-user/register");
+
+    const shouldRefresh =
+      error.response?.status === 401 &&
+      !original._retry &&
+      !isAuthenticationEndpoint;
+
+    if (shouldRefresh) {
+      original._retry = true;
+
+      try {
+        const token = await refreshAccessToken();
+
+        if (token) {
+          original.headers.Authorization = `Bearer ${token}`;
+
+          return axiosClient(original);
+        }
+
+        clearAccessToken();
+      } catch (refreshError) {
+        // Preserve the refresh failure instead of disguising
+        // a server or network error as an ordinary 401.
+        return Promise.reject(
+          refreshError instanceof ApiError
+            ? refreshError
+            : axios.isAxiosError(refreshError)
+              ? getApiError(refreshError)
+              : refreshError,
+        );
+      }
+    }
+
+    return Promise.reject(getApiError(error));
   },
 );
 
-function unwrap<T>(body: unknown): T {
-  return unwrapApiPayload(body) as T;
-}
+/* -------------------------------------------------------------------------- */
+/* API Client                                                                 */
+/* -------------------------------------------------------------------------- */
 
 export class ApiClient {
-  constructor(private readonly client: AxiosInstance = axiosClient) {}
+  constructor(
+    private readonly client: AxiosInstance = axiosClient,
+  ) {}
 
-  private ensureConfigured() {
+  private ensureConfigured(): void {
     if (!API_BASE_URL) {
       throw new ApiError(
         "Cloud API is not configured. Set VITE_PUBLIC_API_URL to the API origin (without /api/v1).",
@@ -232,26 +440,71 @@ export class ApiClient {
     }
   }
 
-  async get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+  async get<T>(
+    url: string,
+    config?: AxiosRequestConfig,
+  ): Promise<T> {
     this.ensureConfigured();
-    return unwrap<T>((await this.client.get<T>(buildApiUrl(url), config)).data);
+
+    const response = await this.client.get<T>(
+      buildApiUrl(url),
+      config,
+    );
+
+    return unwrap<T>(response.data);
   }
 
-  async post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
+  async post<T>(
+    url: string,
+    data?: unknown,
+    config?: AxiosRequestConfig,
+  ): Promise<T> {
     this.ensureConfigured();
-    return unwrap<T>((await this.client.post<T>(buildApiUrl(url), data, config)).data);
+
+    const response = await this.client.post<T>(
+      buildApiUrl(url),
+      data,
+      config,
+    );
+
+    return unwrap<T>(response.data);
   }
 
-  async patch<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
+  async patch<T>(
+    url: string,
+    data?: unknown,
+    config?: AxiosRequestConfig,
+  ): Promise<T> {
     this.ensureConfigured();
-    return unwrap<T>((await this.client.patch<T>(buildApiUrl(url), data, config)).data);
+
+    const response = await this.client.patch<T>(
+      buildApiUrl(url),
+      data,
+      config,
+    );
+
+    return unwrap<T>(response.data);
   }
 
-  async delete<T = void>(url: string, config?: AxiosRequestConfig): Promise<T> {
+  async delete<T = void>(
+    url: string,
+    config?: AxiosRequestConfig,
+  ): Promise<T> {
     this.ensureConfigured();
-    return unwrap<T>((await this.client.delete<T>(buildApiUrl(url), config)).data);
+
+    const response = await this.client.delete<T>(
+      buildApiUrl(url),
+      config,
+    );
+
+    return unwrap<T>(response.data);
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/* Exports                                                                    */
+/* -------------------------------------------------------------------------- */
+
 export const apiClient = new ApiClient();
+
 export { axiosClient };
