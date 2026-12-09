@@ -116,6 +116,8 @@ jobs:
           workspaces: "./src-tauri -> target"
 
       - name: Build Windows EXE installer
+        env:
+          VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL_PRODUCTION }}
         run: pnpm tauri build --bundles nsis
 
       - name: Verify EXE installer and generate checksum
