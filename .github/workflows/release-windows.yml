@@ -115,6 +115,26 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
 
+      - name: Validate production API configuration
+        shell: pwsh
+        env:
+          VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL_PRODUCTION }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:VITE_PUBLIC_API_URL)) {
+            throw "VITE_PUBLIC_API_URL_PRODUCTION is missing or empty. Configure it in repository Actions secrets before building a release."
+          }
+
+          $apiUrl = $null
+          if (-not [uri]::TryCreate($env:VITE_PUBLIC_API_URL.Trim(), [System.UriKind]::Absolute, [ref]$apiUrl)) {
+            throw "VITE_PUBLIC_API_URL_PRODUCTION must be an absolute http(s) URL."
+          }
+          if ($apiUrl.Scheme -notin @("http", "https") -or $apiUrl.UserInfo -or $apiUrl.Query -or $apiUrl.Fragment) {
+            throw "VITE_PUBLIC_API_URL_PRODUCTION must be an http(s) API origin, optionally ending in /api/v1."
+          }
+          if ($apiUrl.AbsolutePath.TrimEnd("/") -notin @("", "/api/v1")) {
+            throw "VITE_PUBLIC_API_URL_PRODUCTION must be an origin, optionally ending in /api/v1."
+          }
+          Write-Host "Production API configuration is present and valid."
       - name: Build Windows EXE installer
         env:
           VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL_PRODUCTION }}
