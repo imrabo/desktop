@@ -1,63 +1,28 @@
-import { apiClient } from '@/lib/api/client';
-
-import type {
-  Agent,
-  AgentCategory,
-  AgentRegistration,
-  AgentWaitlist,
-} from '@/features/agents/types/index';
+import { apiClient } from "@/lib/api/client";
+import type { Agent, AgentCategory, AgentRegistration, AgentWaitlist } from "../types";
 
 export const agentsService = {
-  async fetchAgents() {
-    return apiClient.get<Agent[]>('/agents');
-  },
-
-  async fetchAgentById(id: string) {
-    return apiClient.get<Agent>(`/agents/${id}`);
-  },
-
-  async fetchCategories() {
-    return apiClient.get<AgentCategory[]>('/agents/categories');
-  },
-
-  async fetchRegistrations(agentId: string) {
-    return apiClient.get<AgentRegistration[]>(
-      `/agents/${agentId}/registrations`
-    );
-  },
-
-  async fetchWaitlist(agentId: string) {
-    return apiClient.get<AgentWaitlist[]>(
-      `/agents/${agentId}/waitlist`
-    );
-  },
-
-  async createAgent(
-    data: Omit<
-      Agent,
-      | 'id'
-      | 'createdAt'
-      | 'updatedAt'
-      | 'registrationsCount'
-      | 'waitlistCount'
-      | 'status'
-    >
-  ) {
-    return apiClient.post<Agent>('/agents', {
-      ...data,
-      registrationsCount: 0,
-      waitlistCount: 0,
-      status: 'Active',
-    });
-  },
-
-  async updateAgent(id: string, data: Partial<Agent>) {
-    return apiClient.patch<Agent>(`/agents/${id}`, data);
-  },
-
-  async deleteAgent(id: string) {
-    return apiClient.delete<void>(`/agents/${id}`);
-  },
+  list: () => apiClient.get<Agent[]>("/agents"),
+  get: (id: string) => apiClient.get<Agent>(`/agents/${encodeURIComponent(id)}`),
+  categories: () => apiClient.get<AgentCategory[]>("/agents/categories"),
+  registrations: (agentId: string) => apiClient.get<AgentRegistration[]>(`/agents/${encodeURIComponent(agentId)}/registrations`),
+  waitlist: (agentId: string) => apiClient.get<AgentWaitlist[]>(`/agents/${encodeURIComponent(agentId)}/waitlist`),
+  create: (data: Omit<Agent, "id" | "createdAt" | "updatedAt" | "registrationsCount" | "waitlistCount" | "status">) =>
+    apiClient.post<Agent>("/agents", data),
+  update: (id: string, data: Partial<Agent>) =>
+    apiClient.patch<Agent>(`/agents/${encodeURIComponent(id)}`, data),
+  delete: (id: string) => apiClient.delete<void>(`/agents/${encodeURIComponent(id)}`),
 };
 
-export default agentsService;
+// Backward-compatible method names for existing feature consumers.
+export const legacyAgentsService = {
+  fetchAgents: agentsService.list,
+  fetchAgentById: agentsService.get,
+  fetchCategories: agentsService.categories,
+  fetchRegistrations: agentsService.registrations,
+  fetchWaitlist: agentsService.waitlist,
+  createAgent: agentsService.create,
+  updateAgent: agentsService.update,
+  deleteAgent: agentsService.delete,
+};
+export { legacyAgentsService as default };
