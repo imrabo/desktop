@@ -23,6 +23,30 @@ export const setAccessToken = (token: string | null) => { accessToken = token; }
 export const getAccessToken = () => accessToken;
 export const clearAccessToken = () => { accessToken = null; };
 
+type TokenPayload = { access_token?: unknown };
+type ApiEnvelope = { success?: unknown; data?: unknown; message?: unknown };
+
+function unwrapApiPayload(body: unknown): unknown {
+  if (!body || typeof body !== "object" || !("success" in body)) return body;
+  const envelope = body as ApiEnvelope;
+  if (envelope.success === false) {
+    throw new ApiError(typeof envelope.message === "string" ? envelope.message : "The API request failed.");
+  }
+  // Only unwrap a confirmed success envelope when it actually contains data.
+  // Otherwise preserve the original object so direct token payloads are not lost.
+  if (envelope.success === true && "data" in envelope && envelope.data !== undefined && envelope.data !== null) {
+    return envelope.data;
+  }
+  return body;
+}
+
+export function readAccessToken(body: unknown): string | null {
+  const payload = unwrapApiPayload(body);
+  if (!payload || typeof payload !== "object") return null;
+  const token = (payload as TokenPayload).access_token;
+  return typeof token === "string" && token.trim().length > 0 ? token : null;
+}
+
 const axiosClient: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: 30_000,
@@ -41,8 +65,8 @@ async function refreshAccessToken(): Promise<string | null> {
   refreshPromise = (async () => {
     try {
       const response = await axios.post(`${API_BASE_URL}/api/v1/auth-user/refresh`, {}, { withCredentials: true, timeout: 30_000 });
-      const token = response.data?.access_token ?? response.data?.data?.access_token;
-      if (typeof token !== "string" || !token) return null;
+      const token = readAccessToken(response.data);
+      if (!token) return null;
       setAccessToken(token);
       return token;
     } catch {
@@ -80,12 +104,7 @@ axiosClient.interceptors.response.use(
 );
 
 function unwrap<T>(body: unknown): T {
-  if (body && typeof body === "object" && "success" in body) {
-    const envelope = body as { success?: boolean; data?: T | null; message?: string };
-    if (envelope.success === false) throw new ApiError(envelope.message || "The API request failed.");
-    return envelope.data as T;
-  }
-  return body as T;
+  return unwrapApiPayload(body) as T;
 }
 
 export class ApiClient {
