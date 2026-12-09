@@ -150,12 +150,12 @@ export function buildApiUrl(path: string): string {
     return trimmedPath;
   }
 
-  let normalizedPath = trimmedPath.replace(/^\\/+/, "");
+  let normalizedPath = trimmedPath.replace(/^\/+/, "");
 
   // Be defensive about callers that accidentally include the API prefix
   // more than once. The base URL owns exactly one /api/v1 segment.
-  while (/^api\\/v1(?:\\/|$)/i.test(normalizedPath)) {
-    normalizedPath = normalizedPath.replace(/^api\\/v1(?:\\/|$)/i, "");
+  while (/^api\/v1(?:\/|$)/i.test(normalizedPath)) {
+    normalizedPath = normalizedPath.replace(/^api\/v1(?:\/|$)/i, "");
   }
 
   // The Axios baseURL already contains /api/v1. Request paths must not.
