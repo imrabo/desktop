@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.19"
+version = "0.1.20"
 description = "A Tauri App"
 authors = ["you"]
 license = ""
@@ -27,6 +27,7 @@ tauri-plugin-dialog = "2"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+
 
 
 
