@@ -24,9 +24,12 @@ fn workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(root)
 }
 
-
 fn storage_config_path(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| e.to_string())?.join("storage.json"))
+    Ok(app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?
+        .join("storage.json"))
 }
 
 fn configured_workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -43,7 +46,11 @@ fn configured_workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
             }
         }
     }
-    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join(WORKSPACE_DIR))
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join(WORKSPACE_DIR))
 }
 
 fn validate_relative_path(raw: &str) -> Result<PathBuf, String> {
@@ -297,7 +304,6 @@ pub fn get_workspace_file_metadata(
     })
 }
 
-
 #[derive(Debug, Serialize)]
 pub struct LocalStorageInfo {
     pub workspace: String,
@@ -312,14 +318,19 @@ pub fn get_local_storage_info(app: AppHandle) -> Result<LocalStorageInfo, String
     Ok(LocalStorageInfo {
         workspace: workspace.to_string_lossy().into_owned(),
         app_data: app_data.to_string_lossy().into_owned(),
-        database: "Application-managed JSON data files; no standalone SQLite database configured.".into(),
+        database: "Application-managed JSON data files; no standalone SQLite database configured."
+            .into(),
     })
 }
 
 #[tauri::command]
 pub fn choose_workspace_directory(app: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let selected = app.dialog().file().set_title("Choose ImRabo workspace folder").blocking_pick_folder();
+    let selected = app
+        .dialog()
+        .file()
+        .set_title("Choose ImRabo workspace folder")
+        .blocking_pick_folder();
     Ok(selected.map(|path| path.to_string()))
 }
 
@@ -337,7 +348,10 @@ fn copy_directory_contents(source: &Path, destination: &Path) -> Result<(), Stri
                 let source_len = metadata.len();
                 let target_len = fs::metadata(&to).map_err(|e| e.to_string())?.len();
                 if source_len != target_len {
-                    return Err(format!("Destination already contains a different file: {}", to.display()));
+                    return Err(format!(
+                        "Destination already contains a different file: {}",
+                        to.display()
+                    ));
                 }
                 continue;
             }
@@ -348,14 +362,19 @@ fn copy_directory_contents(source: &Path, destination: &Path) -> Result<(), Stri
 }
 
 #[tauri::command]
-pub fn set_workspace_directory(app: AppHandle, destination: String) -> Result<LocalStorageInfo, String> {
+pub fn set_workspace_directory(
+    app: AppHandle,
+    destination: String,
+) -> Result<LocalStorageInfo, String> {
     let target = PathBuf::from(destination.trim());
     if !target.is_absolute() {
         return Err("Workspace path must be absolute.".into());
     }
     fs::create_dir_all(&target).map_err(|e| e.to_string())?;
     let target = target.canonicalize().map_err(|e| e.to_string())?;
-    let current = workspace_path(&app)?.canonicalize().map_err(|e| e.to_string())?;
+    let current = workspace_path(&app)?
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
     if target == current {
         return get_local_storage_info(app);
     }
@@ -368,7 +387,11 @@ pub fn set_workspace_directory(app: AppHandle, destination: String) -> Result<Lo
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let temp = config_path.with_extension("tmp");
     let value = serde_json::json!({"workspace": target.to_string_lossy()});
-    fs::write(&temp, serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    fs::write(
+        &temp,
+        serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     fs::rename(temp, config_path).map_err(|e| e.to_string())?;
     get_local_storage_info(app)
 }
@@ -382,7 +405,11 @@ pub fn list_local_workspace_files(app: AppHandle) -> Result<Vec<FileEntry>, Stri
             let item = item.map_err(|e| e.to_string())?;
             let path = item.path();
             let metadata = item.metadata().map_err(|e| e.to_string())?;
-            let relative = path.strip_prefix(root).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|e| e.to_string())?
+                .to_string_lossy()
+                .replace('\\', "/");
             entries.push(FileEntry {
                 path: relative,
                 name: item.file_name().to_string_lossy().into_owned(),
