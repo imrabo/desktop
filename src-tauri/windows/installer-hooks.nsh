@@ -2,7 +2,7 @@
 !include "LogicLib.nsh"
 ${StrStr}
 ${StrRep}
-${un.StrRep}
+${UnStrRep}
 
 !macro NSIS_HOOK_POSTINSTALL
   FileOpen $0 "$INSTDIR\imrabo.cmd" w
