@@ -1,3 +1,4 @@
+import axios from "axios";
 import { readJson, writeJson } from "@/core/storage/json-store";
 import { saveAgent, deleteAgent } from "@/features/agents/services/agentService";
 import { agentSchema } from "@/features/agents/schemas/agent.schema";
@@ -16,9 +17,12 @@ const INSTALLED_KEYS: Record<CatalogKind, string> = {
 };
 
 async function fetchJson(url: string): Promise<unknown> {
-  const response = await fetch(url, { headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(15_000) });
-  if (!response.ok) throw new Error(`Catalog request failed (${response.status}).`);
-  return response.json();
+  const response = await axios.get<unknown>(url, {
+    headers: { Accept: "application/json" },
+    timeout: 15_000,
+    maxRedirects: 0,
+  });
+  return response.data;
 }
 
 export async function fetchCatalog(kind: CatalogKind): Promise<CatalogEntry[]> {
