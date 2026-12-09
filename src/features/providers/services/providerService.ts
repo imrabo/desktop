@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import axios from "axios";
 import { readJson, writeJson } from "@/core/storage/json-store";
 import type { Provider, ProviderKind } from "../types/provider.types";
 
@@ -78,11 +79,14 @@ export async function deleteProvider(id: string): Promise<void> {
 }
 export async function fetchProviderModels(provider: Provider): Promise<string[]> {
   const apiKey = provider.apiKey || await getSecret(provider.id);
-  const response = await fetch(`${provider.baseUrl.replace(/\/$/, "")}/models`, {
-    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
-  });
-  if (!response.ok) throw new Error(`Model discovery failed (${response.status}).`);
-  const data = (await response.json()) as { data?: Array<{ id?: string }> };
+  const { data } = await axios.get<{ data?: Array<{ id?: string }> }>(
+    `${provider.baseUrl.replace(/\/$/, "")}/models`,
+    {
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+      timeout: 15_000,
+      maxRedirects: 0,
+    },
+  );
   return (data.data ?? []).map((model) => model.id).filter((id): id is string => Boolean(id));
 }
 export async function testProviderConnection(provider: Provider) {
