@@ -139,6 +139,7 @@ type RetryableRequestConfig = InternalAxiosRequestConfig & {
  * users                 -> /users
  * /users                -> /users
  * /api/v1/users         -> /users
+ * /api/v1/api/v1/users  -> /users
  * api/v1/users          -> /users
  */
 export function buildApiUrl(path: string): string {
@@ -149,14 +150,16 @@ export function buildApiUrl(path: string): string {
     return trimmedPath;
   }
 
-  const normalizedPath = trimmedPath.replace(/^\/+/, "");
-  const pathWithoutApiPrefix = normalizedPath.replace(
-    /^api\/v1(?:\/|$)/i,
-    "",
-  );
+  let normalizedPath = trimmedPath.replace(/^\\/+/, "");
+
+  // Be defensive about callers that accidentally include the API prefix
+  // more than once. The base URL owns exactly one /api/v1 segment.
+  while (/^api\\/v1(?:\\/|$)/i.test(normalizedPath)) {
+    normalizedPath = normalizedPath.replace(/^api\\/v1(?:\\/|$)/i, "");
+  }
 
   // The Axios baseURL already contains /api/v1. Request paths must not.
-  return pathWithoutApiPrefix ? `/${pathWithoutApiPrefix}` : "/";
+  return normalizedPath ? `/${normalizedPath}` : "/";
 }
 
 /**
@@ -475,10 +478,7 @@ export class ApiClient {
   ): Promise<T> {
     ensureConfigured();
 
-    const response = await this.client.get<T>(
-      buildApiUrl(url),
-      config,
-    );
+    const response = await this.client.get<T>(url, config);
 
     return unwrap<T>(response.data);
   }
@@ -490,11 +490,7 @@ export class ApiClient {
   ): Promise<T> {
     ensureConfigured();
 
-    const response = await this.client.post<T>(
-      buildApiUrl(url),
-      data,
-      config,
-    );
+    const response = await this.client.post<T>(url, data, config);
 
     return unwrap<T>(response.data);
   }
@@ -506,11 +502,7 @@ export class ApiClient {
   ): Promise<T> {
     ensureConfigured();
 
-    const response = await this.client.patch<T>(
-      buildApiUrl(url),
-      data,
-      config,
-    );
+    const response = await this.client.patch<T>(url, data, config);
 
     return unwrap<T>(response.data);
   }
@@ -521,10 +513,7 @@ export class ApiClient {
   ): Promise<T> {
     ensureConfigured();
 
-    const response = await this.client.delete<T>(
-      buildApiUrl(url),
-      config,
-    );
+    const response = await this.client.delete<T>(url, config);
 
     return unwrap<T>(response.data);
   }

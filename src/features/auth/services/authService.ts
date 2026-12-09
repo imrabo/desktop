@@ -1,4 +1,9 @@
-import { apiClient, axiosClient, clearAccessToken, readTokenResponse, setAccessToken } from "@/lib/api/client";
+import {
+  apiClient,
+  clearAccessToken,
+  readTokenResponse,
+  setAccessToken,
+} from "@/lib/api/client";
 
 export interface ApiUser {
   id: number;
@@ -25,8 +30,11 @@ export const authService = {
     apiClient.post<Record<string, unknown>>("/auth-user/resend-verification", { email }),
 
   async login(input: { email: string; password: string }) {
-    const response = await axiosClient.post<TokenResponse>("/auth-user/login", input);
-    const token = readTokenResponse(response.data);
+    const response = await apiClient.post<TokenResponse>(
+      "/auth-user/login",
+      input,
+    );
+    const token = readTokenResponse(response);
     setAccessToken(token.access_token);
     return token;
   },
@@ -36,8 +44,11 @@ export const authService = {
   },
 
   async refresh() {
-    const response = await axiosClient.post<TokenResponse>("/auth-user/refresh", {});
-    const token = readTokenResponse(response.data);
+    const response = await apiClient.post<TokenResponse>(
+      "/auth-user/refresh",
+      {},
+    );
+    const token = readTokenResponse(response);
     setAccessToken(token.access_token);
     return token;
   },

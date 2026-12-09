@@ -28,12 +28,22 @@ describe("API URL normalization", () => {
     ["users", "/users"],
     ["/users", "/users"],
     ["/api/v1/users", "/users"],
+    ["/api/v1/api/v1/users", "/users"],
+    ["api/v1/api/v1/users", "/users"],
+    ["/api/v1/api/v1", "/"],
     ["api/v1/users", "/users"],
     ["/api/v1/auth-user/login", "/auth-user/login"],
     ["/api/v1", "/"],
   ])("normalizes %s to %s", async (input, expected) => {
     const { buildApiUrl } = await import("./client");
     expect(buildApiUrl(input)).toBe(expected);
+  });
+
+  it("is idempotent for already-normalized request paths", async () => {
+    const { buildApiUrl } = await import("./client");
+    const normalized = buildApiUrl("/api/v1/api/v1/auth-user/login");
+
+    expect(buildApiUrl(normalized)).toBe("/auth-user/login");
   });
 
   it("does not rewrite absolute URLs", async () => {
