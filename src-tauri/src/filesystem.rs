@@ -36,13 +36,13 @@ fn configured_workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
     let config = storage_config_path(app)?;
     if config.exists() {
         let raw = fs::read_to_string(config).map_err(|e| e.to_string())?;
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) {
-            if let Some(path) = value.get("workspace").and_then(|v| v.as_str()) {
-                let candidate = PathBuf::from(path);
-                if candidate.is_absolute() {
-                    fs::create_dir_all(&candidate).map_err(|e| e.to_string())?;
-                    return Ok(candidate);
-                }
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw)
+            && let Some(path) = value.get("workspace").and_then(|v| v.as_str())
+        {
+            let candidate = PathBuf::from(path);
+            if candidate.is_absolute() {
+                fs::create_dir_all(&candidate).map_err(|e| e.to_string())?;
+                return Ok(candidate);
             }
         }
     }
