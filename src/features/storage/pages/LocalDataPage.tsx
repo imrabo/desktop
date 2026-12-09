@@ -6,15 +6,6 @@ import { Input } from "@/components/ui/input";
 import { chooseWorkspaceDirectory, getLocalStorageInfo, listLocalWorkspaceFiles, setWorkspaceDirectory, type LocalStorageInfo, type WorkspaceEntry } from "@/core/storage/tauri-filesystem";
 import { toast } from "sonner";
 
-function formatBytes(bytes: number) {
-  if (bytes < 1024) return bytes + " B";
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-  return value.toFixed(1) + " " + units[unit];
-}
-
 export default function LocalDataPage() {
   const [info, setInfo] = useState<LocalStorageInfo | null>(null);
   const [files, setFiles] = useState<WorkspaceEntry[]>([]);
@@ -34,7 +25,7 @@ export default function LocalDataPage() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const totalBytes = useMemo(() => files.length ? files.filter(file => !file.is_directory).length : 0, [files]);
+  const fileCount = useMemo(() => files.filter(file => !file.is_directory).length, [files]);
   const visibleFiles = useMemo(() => files.filter(file => file.path.toLowerCase().includes(filter.toLowerCase())).slice(0, 150), [files, filter]);
 
   const changePath = async () => {
@@ -70,7 +61,7 @@ export default function LocalDataPage() {
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="size-5"/> Database & credentials</CardTitle><CardDescription>Protected application-managed storage. These locations cannot be moved from this screen.</CardDescription></CardHeader><CardContent><p className="text-sm">{info?.database}</p><p className="mt-2 text-xs text-muted-foreground">API keys and tokens remain in operating-system secure storage.</p></CardContent></Card>
       </div>
       <Card>
-        <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Workspace files</CardTitle><CardDescription>{files.length} entries · {totalBytes} files listed (folder sizes are not currently calculated)</CardDescription></div><div className="relative w-full sm:w-72"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><Input className="pl-9" value={filter} onChange={event => setFilter(event.target.value)} placeholder="Filter by file or path"/></div></div></CardHeader>
+        <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Workspace files</CardTitle><CardDescription>{files.length} entries · {fileCount} files</CardDescription></div><div className="relative w-full sm:w-72"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><Input className="pl-9" value={filter} onChange={event => setFilter(event.target.value)} placeholder="Filter by file or path"/></div></div></CardHeader>
         <CardContent><div className="divide-y rounded-lg border">{visibleFiles.map(file => <div key={file.path} className="flex min-w-0 items-center gap-3 px-3 py-2.5"><span className="text-muted-foreground">{file.is_directory ? <Folder className="size-4"/> : <HardDrive className="size-4"/>}</span><div className="min-w-0 flex-1"><p className="truncate text-sm">{file.name}</p><p className="truncate font-mono text-xs text-muted-foreground">{file.path}</p></div><span className="shrink-0 text-xs text-muted-foreground">{file.is_directory ? "Folder" : "File"}</span></div>)}{visibleFiles.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">No matching files.</p>}</div>{files.length > 150 && <p className="mt-2 text-xs text-muted-foreground">Showing first 150 entries. Use the filter to narrow the list.</p>}</CardContent>
       </Card>
     </div>
