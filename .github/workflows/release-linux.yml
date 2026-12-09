@@ -23,6 +23,7 @@ jobs:
     name: Build Linux desktop packages
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-22.04
+    environment: production
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
@@ -125,9 +126,31 @@ jobs:
       - name: Validate Rust metadata
         run: cargo metadata --manifest-path src-tauri/Cargo.toml --format-version 1 --no-deps
 
+      - name: Validate production API configuration
+        shell: bash
+        env:
+          VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${VITE_PUBLIC_API_URL//[[:space:]]/}" ]]; then
+            echo "VITE_PUBLIC_API_URL (production environment secret) is missing or empty." >&2
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          const value = process.env.VITE_PUBLIC_API_URL.trim();
+          const url = new URL(value);
+          if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+            throw new Error('VITE_PUBLIC_API_URL must be an absolute http(s) API origin.');
+          }
+          if (!['', '/api/v1'].includes(url.pathname.replace(/\/$/, ''))) {
+            throw new Error('VITE_PUBLIC_API_URL must be an origin, optionally ending in /api/v1.');
+          }
+          console.log('Production API configuration is present and valid.');
+          NODE
+
       - name: Build Linux packages
         env:
-          VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL_PRODUCTION }}
+          VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL }}
         run: pnpm tauri build --bundles appimage,deb,rpm
 
       - name: Verify packages and generate checksums
