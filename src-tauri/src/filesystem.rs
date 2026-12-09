@@ -19,11 +19,7 @@ pub struct WorkspaceInfo {
 }
 
 fn workspace_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let root = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?
-        .join(WORKSPACE_DIR);
+    let root = configured_workspace_path(app)?;
     fs::create_dir_all(&root).map_err(|error| error.to_string())?;
     Ok(root)
 }
