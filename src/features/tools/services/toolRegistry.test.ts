@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   settings: new Map<string, unknown>(),
+  axiosRequest: vi.fn(),
   files: new Map<string, string>([["notes.txt", "workspace note"], ["memory/MEMORY.md", "# Memory"]]),
   directories: new Map<string, Array<{ path: string; name: string; is_directory: boolean }>>(),
   memories: [{ path: "memory/MEMORY.md", title: "MEMORY", content: "# Memory" }] as Array<{ path: string; title: string; content: string }>,
@@ -30,6 +31,9 @@ const mocks = vi.hoisted(() => ({
   initializeWorkspace: vi.fn(),
 }));
 
+vi.mock("axios", () => ({
+  default: { request: mocks.axiosRequest },
+}));
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true }));
 vi.mock("@/core/storage/json-store", () => ({
   readJson: vi.fn(async (key: string, fallback: unknown) => mocks.settings.has(key) ? mocks.settings.get(key) : fallback),
@@ -191,7 +195,11 @@ beforeEach(() => {
     constructor(public title: string, public options?: { body?: string }) {}
   });
   vi.stubGlobal("window", { open: vi.fn(() => ({})) });
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("{\"ok\":true}", { status: 200, headers: { "content-type": "application/json" } })));
+  mocks.axiosRequest.mockResolvedValue({
+    status: 200,
+    data: "{\"ok\":true}",
+    headers: { "content-type": "application/json" },
+  });
   // Node's test runtime provides standards-compatible global btoa/atob.
   vi.stubGlobal("crypto", globalThis.crypto);
 });

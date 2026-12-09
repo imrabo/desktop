@@ -1091,11 +1091,16 @@ async function makeHttpsRequest(urlValue: string, method: string, body?: string)
     transformResponse: [(value) => value],
     validateStatus: () => true,
   });
-  if (response.status < 200 || response.status >= 300) {
-    throw new Error(`HTTP request failed (${response.status}).`);
-  }
-  const text = typeof response.data === "string" ? response.data : JSON.stringify(response.data ?? "");
-  try { return JSON.parse(text); } catch { return text; }
+  const responseText = typeof response.data === "string"
+    ? response.data.slice(0, 20_000)
+    : JSON.stringify(response.data ?? "").slice(0, 20_000);
+
+  return {
+    status: response.status,
+    ok: response.status >= 200 && response.status < 300,
+    contentType: response.headers?.["content-type"] ?? null,
+    body: responseText,
+  };
 }
 
 export async function executeBuiltinTool(
