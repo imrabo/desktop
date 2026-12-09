@@ -382,7 +382,7 @@ pub fn list_local_workspace_files(app: AppHandle) -> Result<Vec<FileEntry>, Stri
             let item = item.map_err(|e| e.to_string())?;
             let path = item.path();
             let metadata = item.metadata().map_err(|e| e.to_string())?;
-            let relative = path.strip_prefix(root).map_err(|e| e.to_string())?.to_string_lossy().replace('\\\\', "/");
+            let relative = path.strip_prefix(root).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
             entries.push(FileEntry {
                 path: relative,
                 name: item.file_name().to_string_lossy().into_owned(),
