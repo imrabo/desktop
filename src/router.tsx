@@ -13,6 +13,7 @@ import ModelProfileDetailPage from "./features/models/pages/ModelProfileDetailPa
 import McpPage from "./features/mcp/pages/McpPage";
 import MemoryPage from "./features/memory/pages/MemoryPage";
 import SettingsPage from "./features/settings/pages/SettingsPage";
+import LocalDataPage from "./features/storage/pages/LocalDataPage";
 import ProjectsPage from "./features/projects/pages/ProjectsPage";
 import ToolsPage from "./features/tools/pages/ToolsPage";
 import ToolDetailPage from "./features/tools/pages/ToolDetailPage";
@@ -56,6 +57,7 @@ export const router = createBrowserRouter([
         { path: "/tools", element: <ToolsPage /> },
         { path: "/tools/:toolId", element: <ToolDetailPage /> },
         { path: "/settings", element: <SettingsPage /> },
+        { path: "/local-data", element: <LocalDataPage /> },
       ],
     }],
   },
