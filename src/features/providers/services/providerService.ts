@@ -38,7 +38,6 @@ export async function getActiveProviderId(): Promise<string | null> {
 }
 export async function setActiveProviderId(id: string): Promise<void> {
   await writeJson(ACTIVE_PROVIDER_KEY, id);
-  window.dispatchEvent(new Event("imrabo:provider-changed"));
 }
 export async function saveProvider(input: {
   id?: string; name: string; kind: ProviderKind; baseUrl: string; apiKey: string; model: string;
@@ -60,7 +59,6 @@ export async function saveProvider(input: {
   await writeProviders(providers);
   await writeSecret(id, input.apiKey.trim());
   if (!(await getActiveProviderId())) await setActiveProviderId(id);
-  window.dispatchEvent(new Event("imrabo:providers-changed"));
   return { ...provider, apiKey: input.apiKey.trim() };
 }
 async function writeProviders(providers: Provider[]) {
