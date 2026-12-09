@@ -5,7 +5,11 @@ import { AuthProvider } from "@/providers/AuthProvider";
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 },
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+      staleTime: 30_000,
+    },
     mutations: { retry: 0 },
   },
 });
