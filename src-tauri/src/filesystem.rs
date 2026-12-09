@@ -297,6 +297,107 @@ pub fn get_workspace_file_metadata(
     })
 }
 
+
+#[derive(Debug, Serialize)]
+pub struct LocalStorageInfo {
+    pub workspace: String,
+    pub app_data: String,
+    pub database: String,
+}
+
+#[tauri::command]
+pub fn get_local_storage_info(app: AppHandle) -> Result<LocalStorageInfo, String> {
+    let workspace = workspace_path(&app)?;
+    let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok(LocalStorageInfo {
+        workspace: workspace.to_string_lossy().into_owned(),
+        app_data: app_data.to_string_lossy().into_owned(),
+        database: "Application-managed JSON data files; no standalone SQLite database configured.".into(),
+    })
+}
+
+#[tauri::command]
+pub fn choose_workspace_directory(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let selected = app.dialog().file().set_title("Choose ImRabo workspace folder").blocking_pick_folder();
+    Ok(selected.map(|path| path.to_string()))
+}
+
+fn copy_directory_contents(source: &Path, destination: &Path) -> Result<(), String> {
+    fs::create_dir_all(destination).map_err(|e| e.to_string())?;
+    for entry in fs::read_dir(source).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let from = entry.path();
+        let to = destination.join(entry.file_name());
+        let metadata = entry.metadata().map_err(|e| e.to_string())?;
+        if metadata.is_dir() {
+            copy_directory_contents(&from, &to)?;
+        } else if metadata.is_file() {
+            if to.exists() {
+                let source_len = metadata.len();
+                let target_len = fs::metadata(&to).map_err(|e| e.to_string())?.len();
+                if source_len != target_len {
+                    return Err(format!("Destination already contains a different file: {}", to.display()));
+                }
+                continue;
+            }
+            fs::copy(from, to).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_workspace_directory(app: AppHandle, destination: String) -> Result<LocalStorageInfo, String> {
+    let target = PathBuf::from(destination.trim());
+    if !target.is_absolute() {
+        return Err("Workspace path must be absolute.".into());
+    }
+    fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+    let target = target.canonicalize().map_err(|e| e.to_string())?;
+    let current = workspace_path(&app)?.canonicalize().map_err(|e| e.to_string())?;
+    if target == current {
+        return get_local_storage_info(app);
+    }
+    if target.starts_with(&current) || current.starts_with(&target) {
+        return Err("The new workspace cannot be inside or contain the current workspace.".into());
+    }
+    copy_directory_contents(&current, &target)?;
+    let config_path = storage_config_path(&app)?;
+    let parent = config_path.parent().ok_or("Invalid config path")?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let temp = config_path.with_extension("tmp");
+    let value = serde_json::json!({"workspace": target.to_string_lossy()});
+    fs::write(&temp, serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    fs::rename(temp, config_path).map_err(|e| e.to_string())?;
+    get_local_storage_info(app)
+}
+
+#[tauri::command]
+pub fn list_local_workspace_files(app: AppHandle) -> Result<Vec<FileEntry>, String> {
+    let root = workspace_path(&app)?;
+    let mut entries = Vec::new();
+    fn walk(root: &Path, current: &Path, entries: &mut Vec<FileEntry>) -> Result<(), String> {
+        for item in fs::read_dir(current).map_err(|e| e.to_string())? {
+            let item = item.map_err(|e| e.to_string())?;
+            let path = item.path();
+            let metadata = item.metadata().map_err(|e| e.to_string())?;
+            let relative = path.strip_prefix(root).map_err(|e| e.to_string())?.to_string_lossy().replace('\\\\', "/");
+            entries.push(FileEntry {
+                path: relative,
+                name: item.file_name().to_string_lossy().into_owned(),
+                is_directory: metadata.is_dir(),
+            });
+            if metadata.is_dir() {
+                walk(root, &path, entries)?;
+            }
+        }
+        Ok(())
+    }
+    walk(&root, &root, &mut entries)?;
+    Ok(entries)
+}
+
 fn app_data_file(app: &AppHandle, relative: &str) -> Result<PathBuf, String> {
     let base = app
         .path()
