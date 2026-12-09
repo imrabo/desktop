@@ -18,9 +18,7 @@ import {
   clearAccessToken,
 } from "@/lib/api/client";
 
-import {
-  useAuthStore,
-} from "@/lib/store/authStore";
+import { useAuthStore } from "@/features/auth/store/authStore";
 
 import {
   initializeCloudIdentity,
