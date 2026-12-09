@@ -19,6 +19,7 @@ jobs:
     name: Build and publish Windows NSIS EXE
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: windows-latest
+    environment: production
     steps:
       - name: Checkout main and release tags
         uses: actions/checkout@v7
@@ -118,7 +119,7 @@ jobs:
       - name: Validate production API configuration
         shell: pwsh
         env:
-          VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL_PRODUCTION }}
+          VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:VITE_PUBLIC_API_URL)) {
             throw "VITE_PUBLIC_API_URL_PRODUCTION is missing or empty. Configure it in repository Actions secrets before building a release."
@@ -137,7 +138,7 @@ jobs:
           Write-Host "Production API configuration is present and valid."
       - name: Build Windows EXE installer
         env:
-          VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL_PRODUCTION }}
+          VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL }}
         run: pnpm tauri build --bundles nsis
 
       - name: Verify EXE installer and generate checksum
