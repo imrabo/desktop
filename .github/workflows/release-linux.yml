@@ -126,6 +126,8 @@ jobs:
         run: cargo metadata --manifest-path src-tauri/Cargo.toml --format-version 1 --no-deps
 
       - name: Build Linux packages
+        env:
+          VITE_PUBLIC_API_URL: ${{ secrets.VITE_PUBLIC_API_URL_PRODUCTION }}
         run: pnpm tauri build --bundles appimage,deb,rpm
 
       - name: Verify packages and generate checksums
