@@ -18,3 +18,22 @@ export const tauriFilesystem = {
   writeFile: writeWorkspaceFile,
   deleteFile: deleteWorkspaceFile,
 };
+
+
+export interface LocalStorageInfo { workspace: string; app_data: string; database: string }
+export async function getLocalStorageInfo(): Promise<LocalStorageInfo> {
+  if (!isTauri()) throw new Error("Local storage management requires the desktop application.");
+  return invoke<LocalStorageInfo>("get_local_storage_info");
+}
+export async function chooseWorkspaceDirectory(): Promise<string | null> {
+  if (!isTauri()) throw new Error("Folder selection requires the desktop application.");
+  return invoke<string | null>("choose_workspace_directory");
+}
+export async function setWorkspaceDirectory(destination: string): Promise<LocalStorageInfo> {
+  if (!isTauri()) throw new Error("Workspace migration requires the desktop application.");
+  return invoke<LocalStorageInfo>("set_workspace_directory", { destination });
+}
+export async function listLocalWorkspaceFiles(): Promise<WorkspaceEntry[]> {
+  if (!isTauri()) throw new Error("Workspace listing requires the desktop application.");
+  return invoke<WorkspaceEntry[]>("list_local_workspace_files");
+}

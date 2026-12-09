@@ -49,18 +49,5 @@ The value is a public API origin, not a secret. The API base URL is compiled int
 
 The desktop application uses customer authentication only. Administrator authentication, administrator user-management endpoints and global user listing are intentionally excluded from the customer UI.
 
-## Windows command launcher
 
-The Windows installer adds a lightweight `imrabo.cmd` launcher to the current user's PATH. Open a new Command Prompt after installation (or restart an existing terminal) and run:
-
-```powershell
-imrabo
-imrabo --help
-imrabo --version
-```
-
-- `imrabo` launches the installed desktop application.
-- `imrabo --help` or `imrabo -h` displays launcher usage.
-- `imrabo --version` or `imrabo -v` reads the installed executable's version metadata.
-
-The launcher is a Windows command shim; it does not start a separate runtime, agent process, or background server. Other arguments are forwarded to the desktop executable, but the application does not currently interpret navigation or workspace arguments. The launcher and its PATH entry are removed when the application is uninstalled.
+hello
