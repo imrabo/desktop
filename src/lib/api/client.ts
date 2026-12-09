@@ -130,58 +130,41 @@ type RetryableRequestConfig = InternalAxiosRequestConfig & {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Returns a request path with exactly one /api/v1 prefix.
+ * Returns a request path without the API prefix.
+ *
+ * Axios baseURL owns /api/v1, so this helper strips a prefix if a
+ * caller accidentally supplies one.
  *
  * Examples:
- * users                 -> /api/v1/users
- * /users                -> /api/v1/users
- * /api/v1/users         -> /api/v1/users
- * api/v1/users          -> /api/v1/users
+ * users                 -> /users
+ * /users                -> /users
+ * /api/v1/users         -> /users
+ * api/v1/users          -> /users
  */
 export function buildApiUrl(path: string): string {
-  const normalizedPath = path.trim().replace(/^\/+/, "");
+  const trimmedPath = path.trim();
 
-  if (!normalizedPath) {
-    return API_PREFIX;
+  // Absolute URLs belong to their own host and must not be rewritten.
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmedPath)) {
+    return trimmedPath;
   }
 
-  if (
-    normalizedPath.toLowerCase() === API_PREFIX.slice(1) ||
-    normalizedPath.toLowerCase().startsWith(
-      `${API_PREFIX.slice(1)}/`,
-    )
-  ) {
-    return `/${normalizedPath}`;
-  }
+  const normalizedPath = trimmedPath.replace(/^\/+/, "");
+  const pathWithoutApiPrefix = normalizedPath.replace(
+    /^api\/v1(?:\/|$)/i,
+    "",
+  );
 
-  return `${API_PREFIX}/${normalizedPath}`;
+  // The Axios baseURL already contains /api/v1. Request paths must not.
+  return pathWithoutApiPrefix ? `/${pathWithoutApiPrefix}` : "/";
 }
 
 /**
- * IMPORTANT:
- * Axios baseURL contains only the origin.
- * API_PREFIX is added exclusively by buildApiUrl().
- *
- * This prevents:
- * /api/v1/api/v1/
+ * Axios owns the API prefix. Every request made through axiosClient uses
+ * paths relative to /api/v1.
  */
 function buildApiBaseUrl(): string | undefined {
-  return API_BASE_URL;
-}
-
-/**
- * Builds an absolute API URL for requests that bypass axiosClient.
- */
-function buildAbsoluteApiUrl(path: string): string {
-  if (!API_BASE_URL) {
-    throw new ApiError(
-      "Cloud API is not configured. Set VITE_PUBLIC_API_URL.",
-      0,
-      "API_NOT_CONFIGURED",
-    );
-  }
-
-  return `${API_BASE_URL}${buildApiUrl(path)}`;
+  return API_BASE_URL ? `${API_BASE_URL}${API_PREFIX}` : undefined;
 }
 
 /**
@@ -302,6 +285,10 @@ export const axiosClient: AxiosInstance = axios.create({
 
 axiosClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    if (config.url) {
+      config.url = buildApiUrl(config.url);
+    }
+
     if (accessToken) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     } else {
@@ -338,8 +325,8 @@ async function refreshAccessToken(): Promise<string | null> {
 
   refreshPromise = (async (): Promise<string | null> => {
     try {
-      const response = await axios.post(
-        buildAbsoluteApiUrl("/auth-user/refresh"),
+      const response = await axiosClient.post(
+        "/auth-user/refresh",
         {},
         {
           withCredentials: true,
