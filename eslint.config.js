@@ -25,6 +25,15 @@ export default defineConfig([
       "react-hooks/set-state-in-effect": "warn",
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-unused-vars": "warn",
+      // Enforce the Axios-only HTTP policy across renderer code.
+      "no-restricted-globals": ["error", { name: "fetch", message: "Use the shared Axios transport. Direct fetch is not permitted." }],
+      "no-restricted-properties": ["error",
+        { object: "window", property: "fetch", message: "Use Axios for HTTP requests." },
+        { object: "XMLHttpRequest", property: "open", message: "Use Axios for HTTP requests." },
+      ],
+      "no-restricted-imports": ["error", {
+        paths: [{ name: "node-fetch", message: "Use Axios for HTTP requests." }],
+      }],
     },
   },
 ])
