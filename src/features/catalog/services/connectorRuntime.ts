@@ -442,14 +442,21 @@ export async function executeConnectorTool(name: string, rawArguments: string): 
     }
   });
   const body = resolveTemplate(rawTool.bodyTemplate, args);
-  const response = await fetch(url, {
+  const response = await axios.request<string>({
+    url: url.toString(),
     method,
-    redirect: "error",
-    headers: requestHeaders,
-    ...(method === "GET" || method === "DELETE" ? {} : { body: JSON.stringify(body ?? args), headers: { ...requestHeaders, "Content-Type": "application/json" } }),
-    signal: AbortSignal.timeout(20_000),
+    headers: {
+      ...requestHeaders,
+      ...(method === "GET" || method === "DELETE" ? {} : { "Content-Type": "application/json" }),
+    },
+    data: method === "GET" || method === "DELETE" ? undefined : body ?? args,
+    timeout: 20_000,
+    maxRedirects: 0,
+    responseType: "text",
+    transformResponse: [(value) => value],
+    validateStatus: () => true,
   });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`${item.name} tool ${toolName} failed (${response.status}): ${text.slice(0, 500)}`);
+  const text = typeof response.data === "string" ? response.data : JSON.stringify(response.data ?? "");
+  if (response.status < 200 || response.status >= 300) throw new Error(`${item.name} tool ${toolName} failed (${response.status}): ${text.slice(0, 500)}`);
   return text.slice(0, 20_000);
 }
